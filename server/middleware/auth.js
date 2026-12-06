@@ -21,7 +21,7 @@ export function signToken(user) {
   return jwt.sign(
     { userId: user._id.toString(), isGuest: user.isGuest },
     getJwtSecret(),
-    { expiresIn: '30d' }
+    { expiresIn: user.isGuest ? '7d' : '30d' }
   );
 }
 

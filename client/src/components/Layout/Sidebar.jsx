@@ -8,6 +8,7 @@ import {
   LogOut,
   UserCheck,
   UserPlus,
+  HelpCircle,
   X,
 } from 'lucide-react';
 import BrandLogo from '../Common/BrandLogo.jsx';
@@ -21,6 +22,7 @@ export default function Sidebar({ isOpen, onClose, onOpenAuthModal }) {
   const navItems = [
     { to: '/', label: 'Home', icon: Home, end: true },
     { to: '/myfiles', label: 'File Manager', icon: FolderOpen },
+    { to: '/faq', label: 'FAQ', icon: HelpCircle },
   ];
 
   const linkClass = ({ isActive }) =>

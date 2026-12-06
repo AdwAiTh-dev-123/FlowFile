@@ -12,6 +12,9 @@ export default function Footer() {
           <Link to="/myfiles" className="hover:text-zinc-200 transition-colors">
             File Manager
           </Link>
+          <Link to="/faq" className="hover:text-zinc-200 transition-colors">
+            FAQ
+          </Link>
         </div>
       </div>
     </footer>

@@ -9,6 +9,7 @@ const ROUTE_TITLES = [
   { match: (p) => p.startsWith('/myfiles'), title: 'File Manager' },
   { match: (p) => p.startsWith('/d/'), title: 'Shared Folder' },
   { match: (p) => p.startsWith('/f/'), title: 'Shared File' },
+  { match: (p) => p === '/faq', title: 'FAQ' },
 ];
 
 export default function AppShell({ children, onOpenAuthModal }) {
