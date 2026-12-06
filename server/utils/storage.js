@@ -25,23 +25,27 @@ export function setSupabaseClientForTest(client) {
   testSupabaseClient = client;
 }
 
+function getSupabaseKey() {
+  return process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+}
+
 export function isSupabaseConfigured() {
   if (testSupabaseClient) return true;
   if (process.env.STORAGE_DRIVER === 'local') return false;
-  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return Boolean(process.env.SUPABASE_URL && getSupabaseKey());
 }
 
 export function validateStorageConfig() {
   const driver = process.env.STORAGE_DRIVER;
   const isProd = process.env.NODE_ENV === 'production';
 
-  if (driver === 'supabase' && (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY)) {
-    throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required when STORAGE_DRIVER=supabase');
+  if (driver === 'supabase' && (!process.env.SUPABASE_URL || !getSupabaseKey())) {
+    throw new Error('SUPABASE_URL and SUPABASE_SECRET_KEY are required when STORAGE_DRIVER=supabase');
   }
 
   if (isProd && !isSupabaseConfigured() && process.env.ALLOW_LOCAL_STORAGE !== 'true') {
     throw new Error(
-      'Supabase Storage (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY) is required in production unless ALLOW_LOCAL_STORAGE=true'
+      'Supabase Storage (SUPABASE_URL, SUPABASE_SECRET_KEY) is required in production unless ALLOW_LOCAL_STORAGE=true'
     );
   }
 }
@@ -54,9 +58,9 @@ function getSupabase() {
   if (testSupabaseClient) return testSupabaseClient;
 
   const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = getSupabaseKey();
   if (!url || !key) {
-    throw new Error('Supabase credentials (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY) are not configured');
+    throw new Error('Supabase credentials (SUPABASE_URL, SUPABASE_SECRET_KEY) are not configured');
   }
 
   const cacheKey = `${url}|${key}`;
