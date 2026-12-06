@@ -4,7 +4,7 @@
 
 ### Cloud storage and instant file sharing — zero friction required.
 
-**[Try the Live App →](https://your-live-app-url.vercel.app)**
+**[Try the Live App →](https://flow-file-one.vercel.app/)**
 
 [![React](https://img.shields.io/badge/React_19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
@@ -22,7 +22,7 @@
 
 Sharing files shouldn't force you through sign-up walls, clunky email attachments, or bloated cloud drives. **FlowFile** lets you drop files and get a shareable link and QR code in seconds—while giving you full folder organization, password locks, link expiration, and in-browser media previews whenever you need them.
 
-Use the **[hosted app](https://your-live-app-url.vercel.app)** right away, or fork and self-host your own instance.
+Use the **[hosted app](https://flow-file-one.vercel.app/)** right away, or fork and self-host your own instance.
 
 ---
 
