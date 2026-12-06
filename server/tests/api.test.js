@@ -70,13 +70,16 @@ describe('FlowFile API Integration Tests', () => {
     assert.equal(data.status, 'ok');
   });
 
-  it('POST /api/auth/guest creates a guest user and root folder', async () => {
+  it('POST /api/auth/guest creates a guest user and root folder with 7d token', async () => {
     const res = await fetch(`${baseUrl}/api/auth/guest`, { method: 'POST' });
     assert.equal(res.status, 201);
     const data = await res.json();
     assert.ok(data.token);
     assert.equal(data.user.isGuest, true);
     assert.ok(data.user.rootFolderShortId);
+
+    const payload = JSON.parse(Buffer.from(data.token.split('.')[1], 'base64url').toString('utf8'));
+    assert.equal(payload.exp - payload.iat, 7 * 24 * 60 * 60);
 
     guestToken = data.token;
     guestRootShortId = data.user.rootFolderShortId;
@@ -251,6 +254,8 @@ describe('FlowFile API Integration Tests', () => {
     assert.equal(data.user.isGuest, false);
     assert.equal(data.user.emailVerified, true);
     assert.equal(data.user.rootFolderShortId, guestRootShortId);
+    const regPayload = JSON.parse(Buffer.from(data.token.split('.')[1], 'base64url').toString('utf8'));
+    assert.equal(regPayload.exp - regPayload.iat, 30 * 24 * 60 * 60);
     guestToken = data.token;
   });
 

@@ -21,6 +21,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatBytes } from '../utils/format.js';
+import { getFaqItems } from '../data/faq.js';
+import FaqAccordion from '../components/Common/FaqAccordion.jsx';
 
 const EXPIRATION_OPTIONS = [
   { value: 'never', label: 'Never expires' },
@@ -393,6 +395,30 @@ export default function HomePage() {
             );
           })}
         </div>
+      </section>
+
+      {/* Featured FAQ Preview */}
+      <section className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-zinc-800 pb-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+              Quick Answers
+            </p>
+            <h2 className="mt-1 text-2xl font-bold text-white">Frequently Asked Questions</h2>
+          </div>
+          <Link
+            to="/faq"
+            className="group inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
+          >
+            <span>View all FAQs</span>
+            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        </div>
+
+        <FaqAccordion
+          items={getFaqItems(uploadLimits).filter((item) => item.featured)}
+          defaultOpenId="guest-account-lifetime"
+        />
       </section>
     </div>
   );

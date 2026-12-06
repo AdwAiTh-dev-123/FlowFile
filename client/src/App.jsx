@@ -5,6 +5,7 @@ import AppShell from './components/Layout/AppShell.jsx';
 import HomePage from './pages/HomePage.jsx';
 import FileManagerPage from './pages/FileManagerPage.jsx';
 import SharePage from './pages/SharePage.jsx';
+import FaqPage from './pages/FaqPage.jsx';
 import AuthModal from './components/Modals/AuthModal.jsx';
 
 function AppRoutes() {
@@ -24,6 +25,7 @@ function AppRoutes() {
         <Route path="/myfiles/:shortId" element={<FileManagerPage />} />
         <Route path="/d/:shortId" element={<SharePage />} />
         <Route path="/f/:shortId" element={<SharePage />} />
+        <Route path="/faq" element={<FaqPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 
