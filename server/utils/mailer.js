@@ -6,9 +6,7 @@ export function setMailerTransporter(transporter) {
   customTransporter = transporter;
 }
 
-function getTransporter() {
-  if (customTransporter) return customTransporter;
-
+function getSmtpTransporter() {
   const host = process.env.SMTP_HOST || 'smtp.gmail.com';
   const port = Number(process.env.SMTP_PORT || 465);
   const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465;
@@ -16,7 +14,9 @@ function getTransporter() {
   const pass = process.env.SMTP_PASS;
 
   if (!user || !pass) {
-    const err = new Error('Email SMTP credentials (SMTP_USER, SMTP_PASS) are not configured in server/.env');
+    const err = new Error(
+      'Email delivery is not configured (set BREVO_API_KEY, RESEND_API_KEY, or SMTP_USER/SMTP_PASS)'
+    );
     err.status = 503;
     throw err;
   }
@@ -26,7 +26,91 @@ function getTransporter() {
     port,
     secure,
     auth: { user, pass },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
   });
+}
+
+function parseFromField(fromValue) {
+  const match = String(fromValue || '').match(/^(.*?)\s*<([^>]+)>$/);
+  if (match) {
+    const name = match[1].replace(/^["']|["']$/g, '').trim();
+    const email = match[2].trim();
+    return name ? { name, email } : { email };
+  }
+  return { email: String(fromValue || '').trim() };
+}
+
+async function sendViaBrevo({ from, to, replyTo, subject, text, html }) {
+  const sender = parseFromField(from);
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      'api-key': process.env.BREVO_API_KEY,
+    },
+    body: JSON.stringify({
+      sender,
+      to: [{ email: to }],
+      ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+      subject,
+      textContent: text,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    const err = new Error(`Brevo email API failed (${res.status}): ${body.slice(0, 200)}`);
+    err.status = 502;
+    throw err;
+  }
+}
+
+async function sendViaResend({ from, to, replyTo, subject, text, html }) {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+    },
+    body: JSON.stringify({
+      from,
+      to: [to],
+      ...(replyTo ? { reply_to: replyTo } : {}),
+      subject,
+      text,
+      html,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    const err = new Error(`Resend email API failed (${res.status}): ${body.slice(0, 200)}`);
+    err.status = 502;
+    throw err;
+  }
+}
+
+async function dispatchEmail(payload) {
+  if (customTransporter) {
+    await customTransporter.sendMail(payload);
+    return;
+  }
+  if (process.env.BREVO_API_KEY) {
+    await sendViaBrevo(payload);
+    return;
+  }
+  if (process.env.RESEND_API_KEY) {
+    await sendViaResend(payload);
+    return;
+  }
+  const transporter = getSmtpTransporter();
+  await transporter.sendMail(payload);
 }
 
 function escapeHtml(str = '') {
@@ -111,11 +195,20 @@ export function buildOtpEmailHtml({ otp, username }) {
 </html>`;
 }
 
-export async function sendOtpEmail({ to, otp, username }) {
-  const transporter = getTransporter();
-  const from = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@flowfile.local';
+function resolveSenderAddress() {
+  return (
+    process.env.EMAIL_FROM ||
+    process.env.SMTP_FROM ||
+    process.env.SMTP_USER ||
+    process.env.SUPPORT_EMAIL ||
+    'no-reply@flowfile.local'
+  );
+}
 
-  await transporter.sendMail({
+export async function sendOtpEmail({ to, otp, username }) {
+  const from = resolveSenderAddress();
+
+  await dispatchEmail({
     from,
     to,
     subject: `${otp} is your FlowFile verification code`,
@@ -135,7 +228,6 @@ const SUPPORT_LABELS = {
 };
 
 export async function sendSupportEmail({ category = 'other', subject, message, replyToEmail, user }) {
-  const transporter = getTransporter();
   const recipient = process.env.SUPPORT_EMAIL || process.env.SMTP_USER;
 
   if (!recipient && !customTransporter) {
@@ -147,7 +239,7 @@ export async function sendSupportEmail({ category = 'other', subject, message, r
   const label = SUPPORT_LABELS[category] || SUPPORT_LABELS.other;
   const cleanSubject = stripHeaderBreaks(subject);
   const cleanReplyTo = replyToEmail ? stripHeaderBreaks(replyToEmail) : undefined;
-  const from = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@flowfile.local';
+  const from = resolveSenderAddress();
   const senderLabel = user
     ? `${user.username} (${user.isGuest ? 'Guest' : user.email || 'Registered'})`
     : 'Anonymous visitor';
@@ -183,7 +275,7 @@ export async function sendSupportEmail({ category = 'other', subject, message, r
 </body>
 </html>`;
 
-  await transporter.sendMail({
+  await dispatchEmail({
     from,
     to: recipient || 'support@flowfile.local',
     ...(cleanReplyTo ? { replyTo: cleanReplyTo } : {}),

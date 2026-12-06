@@ -7,7 +7,7 @@ import Folder from '../models/Folder.js';
 import File from '../models/File.js';
 import Otp from '../models/Otp.js';
 import { deletePhysicalFile, purgeExpiredItems } from '../utils/cleanup.js';
-import { setMailerTransporter } from '../utils/mailer.js';
+import { sendSupportEmail, setMailerTransporter } from '../utils/mailer.js';
 import { setSupabaseClientForTest } from '../utils/storage.js';
 
 const TEST_MONGO_URI = process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017/flowfile_test';
@@ -487,5 +487,54 @@ describe('FlowFile API Integration Tests', () => {
     assert.match(sentEmails[0].subject, /\[FlowFile Feature Suggestion\] Add dark mode toggle/);
     assert.equal(sentEmails[0].replyTo, 'reporter@example.com');
     assert.ok(sentEmails[0].html.includes('Feature Suggestion'));
+  });
+
+  it('Mailer uses Brevo HTTPS API when BREVO_API_KEY is set', async () => {
+    const prevFetch = globalThis.fetch;
+    const prevKey = process.env.BREVO_API_KEY;
+    const prevSupport = process.env.SUPPORT_EMAIL;
+    const prevFrom = process.env.EMAIL_FROM;
+    const calls = [];
+
+    setMailerTransporter(null);
+    process.env.BREVO_API_KEY = 'test-brevo-key';
+    process.env.SUPPORT_EMAIL = 'owner@example.com';
+    process.env.EMAIL_FROM = 'FlowFile <owner@example.com>';
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ messageId: 'brevo-123' }), { status: 201 });
+    };
+
+    try {
+      await sendSupportEmail({
+        category: 'bug',
+        subject: 'Upload stalled',
+        message: 'Testing Brevo HTTPS delivery path.',
+        replyToEmail: 'user@example.com',
+        user: null,
+      });
+
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].url, 'https://api.brevo.com/v3/smtp/email');
+      assert.equal(calls[0].init.headers['api-key'], 'test-brevo-key');
+      const body = JSON.parse(calls[0].init.body);
+      assert.deepEqual(body.sender, { name: 'FlowFile', email: 'owner@example.com' });
+      assert.deepEqual(body.to, [{ email: 'owner@example.com' }]);
+      assert.deepEqual(body.replyTo, { email: 'user@example.com' });
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevKey === undefined) delete process.env.BREVO_API_KEY;
+      else process.env.BREVO_API_KEY = prevKey;
+      if (prevSupport === undefined) delete process.env.SUPPORT_EMAIL;
+      else process.env.SUPPORT_EMAIL = prevSupport;
+      if (prevFrom === undefined) delete process.env.EMAIL_FROM;
+      else process.env.EMAIL_FROM = prevFrom;
+      setMailerTransporter({
+        sendMail: async (mail) => {
+          sentEmails.push(mail);
+          return { messageId: 'test-msg-id' };
+        },
+      });
+    }
   });
 });
