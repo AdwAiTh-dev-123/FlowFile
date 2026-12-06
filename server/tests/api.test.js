@@ -1,0 +1,172 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
+import { createApp } from '../app.js';
+import User from '../models/User.js';
+import Folder from '../models/Folder.js';
+import File from '../models/File.js';
+import { deletePhysicalFile, purgeExpiredItems } from '../utils/cleanup.js';
+
+const TEST_MONGO_URI = process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017/flowfile_test';
+
+let server;
+let baseUrl;
+
+before(async () => {
+  await mongoose.connect(TEST_MONGO_URI);
+  await Promise.all([User.deleteMany({}), Folder.deleteMany({}), File.deleteMany({})]);
+  const app = createApp();
+  await new Promise((resolve) => {
+    server = app.listen(0, () => {
+      const { port } = server.address();
+      baseUrl = `http://127.0.0.1:${port}`;
+      resolve();
+    });
+  });
+});
+
+after(async () => {
+  const remainingFiles = await File.find({}).select('storedName');
+  await Promise.all(remainingFiles.map((f) => deletePhysicalFile(f.storedName)));
+  await Promise.all([User.deleteMany({}), Folder.deleteMany({}), File.deleteMany({})]);
+  await mongoose.disconnect();
+  if (server) {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+describe('FlowFile API Integration Tests', () => {
+  let guestToken;
+  let guestRootShortId;
+  let uploadedFolderShortId;
+  let uploadedFileId;
+
+  it('GET /api/health returns ok', async () => {
+    const res = await fetch(`${baseUrl}/api/health`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.status, 'ok');
+  });
+
+  it('POST /api/auth/guest creates a guest user and root folder', async () => {
+    const res = await fetch(`${baseUrl}/api/auth/guest`, { method: 'POST' });
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.ok(data.token);
+    assert.equal(data.user.isGuest, true);
+    assert.ok(data.user.rootFolderShortId);
+
+    guestToken = data.token;
+    guestRootShortId = data.user.rootFolderShortId;
+  });
+
+  it('POST /api/files/upload uploads a file and creates a share folder', async () => {
+    const form = new FormData();
+    form.append('files', new Blob(['Hello FlowFile!'], { type: 'text/plain' }), 'hello.txt');
+
+    const res = await fetch(`${baseUrl}/api/files/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${guestToken}` },
+      body: form,
+    });
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.ok(data.folder.shortId);
+    assert.equal(data.files.length, 1);
+    assert.equal(data.files[0].name, 'hello.txt');
+
+    uploadedFolderShortId = data.folder.shortId;
+    uploadedFileId = data.files[0].id;
+  });
+
+  it('GET /api/files/:id/preview and download stream the uploaded file', async () => {
+    const previewRes = await fetch(`${baseUrl}/api/files/${uploadedFileId}/preview`);
+    assert.equal(previewRes.status, 200);
+    assert.equal(await previewRes.text(), 'Hello FlowFile!');
+
+    const rangeRes = await fetch(`${baseUrl}/api/files/${uploadedFileId}/preview`, {
+      headers: { Range: 'bytes=0-4' },
+    });
+    assert.equal(rangeRes.status, 206);
+    assert.equal(await rangeRes.text(), 'Hello');
+
+    const dlRes = await fetch(`${baseUrl}/api/files/${uploadedFileId}/download`);
+    assert.equal(dlRes.status, 200);
+    assert.equal(await dlRes.text(), 'Hello FlowFile!');
+  });
+
+  it('PATCH /api/folders/:id protects folder with password and enforces unlock', async () => {
+    const folderRes = await fetch(`${baseUrl}/api/folders/${uploadedFolderShortId}`, {
+      headers: { Authorization: `Bearer ${guestToken}` },
+    });
+    const folderData = await folderRes.json();
+
+    const patchRes = await fetch(`${baseUrl}/api/folders/${folderData.folder.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${guestToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ password: 'secret123' }),
+    });
+    assert.equal(patchRes.status, 200);
+    assert.equal((await patchRes.json()).folder.hasPassword, true);
+
+    // Public unauthenticated access without password fails with 401
+    const lockedRes = await fetch(`${baseUrl}/api/folders/${uploadedFolderShortId}`);
+    assert.equal(lockedRes.status, 401);
+
+    // Access with header password succeeds
+    const unlockedRes = await fetch(`${baseUrl}/api/folders/${uploadedFolderShortId}`, {
+      headers: { 'x-folder-password': 'secret123' },
+    });
+    assert.equal(unlockedRes.status, 200);
+    const unlockedData = await unlockedRes.json();
+    assert.equal(unlockedData.files.length, 1);
+  });
+
+  it('GET /api/folders/:shortId/download streams a valid ZIP archive', async () => {
+    const zipRes = await fetch(`${baseUrl}/api/folders/${uploadedFolderShortId}/download`, {
+      headers: { 'x-folder-password': 'secret123' },
+    });
+    assert.equal(zipRes.status, 200);
+    assert.equal(zipRes.headers.get('content-type'), 'application/zip');
+    const buf = new Uint8Array(await zipRes.arrayBuffer());
+    // ZIP local file header magic bytes PK\x03\x04
+    assert.equal(buf[0], 0x50);
+    assert.equal(buf[1], 0x4b);
+  });
+
+  it('POST /api/auth/register upgrades guest account while keeping files', async () => {
+    const res = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${guestToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        username: 'adwaith',
+        email: 'adwaith@example.com',
+        password: 'password123',
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.user.isGuest, false);
+    assert.equal(data.user.rootFolderShortId, guestRootShortId);
+    guestToken = data.token;
+  });
+
+  it('Expired folders return 410 Gone and are purged by cleanup', async () => {
+    const pastDate = new Date(Date.now() - 60_000);
+    const folderDoc = await Folder.findOne({ shortId: uploadedFolderShortId });
+    folderDoc.expiresAt = pastDate;
+    await folderDoc.save();
+
+    const res = await fetch(`${baseUrl}/api/folders/${uploadedFolderShortId}`);
+    assert.equal(res.status, 410);
+
+    const purged = await purgeExpiredItems();
+    assert.equal(purged.purgedFolders, 1);
+  });
+});

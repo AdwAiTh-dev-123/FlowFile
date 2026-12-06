@@ -1,5 +1,8 @@
 import express from 'express';
 import cors from 'cors';
+import authRoutes from './routes/auth.js';
+import folderRoutes from './routes/folders.js';
+import fileRoutes from './routes/files.js';
 
 export function createApp() {
   const app = express();
@@ -15,6 +18,10 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'flowfile-api' });
   });
+
+  app.use('/api/auth', authRoutes);
+  app.use('/api/folders', folderRoutes);
+  app.use('/api/files', fileRoutes);
 
   app.use((err, _req, res, _next) => {
     console.error('[API Error]', err);
