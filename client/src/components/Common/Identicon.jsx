@@ -1,4 +1,4 @@
-const PALETTE = ['#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#f59e0b', '#06b6d4'];
+const PALETTE = ['#10b981', '#14b8a6', '#06b6d4', '#f59e0b', '#a855f7', '#ec4899'];
 
 function hashSeed(seed = 'flowfile') {
   let h = 2166136261;
@@ -9,7 +9,7 @@ function hashSeed(seed = 'flowfile') {
   return h >>> 0;
 }
 
-export default function Identicon({ seed = 'guest', size = 36 }) {
+export default function Identicon({ seed = 'guest', size = 32 }) {
   const hash = hashSeed(seed);
   const fg = PALETTE[hash % PALETTE.length];
   const cells = [];
@@ -29,11 +29,11 @@ export default function Identicon({ seed = 'guest', size = 36 }) {
   return (
     <div
       style={{ width: size, height: size }}
-      className="relative shrink-0 overflow-hidden rounded-full bg-[#162036] ring-1 ring-slate-400/20 flex items-center justify-center"
+      className="relative shrink-0 overflow-hidden rounded-lg bg-zinc-900 ring-1 ring-zinc-700/70 flex items-center justify-center"
     >
       <svg viewBox="0 0 5 5" className="w-3/4 h-3/4" aria-hidden="true">
         {cells.map((c, idx) => (
-          <rect key={idx} x={c.x} y={c.y} width="1" height="1" fill={fg} rx="0.15" />
+          <rect key={idx} x={c.x} y={c.y} width="1" height="1" fill={fg} rx="0.2" />
         ))}
       </svg>
     </div>

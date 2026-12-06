@@ -15,6 +15,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [accounts, setAccounts] = useState(loadSavedAccounts);
   const [googleClientId, setGoogleClientId] = useState(null);
+  const [uploadLimits, setUploadLimits] = useState({ maxFileSizeMb: 100, maxFilesPerUpload: 20 });
   const [loading, setLoading] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
@@ -41,7 +42,9 @@ export function AuthProvider({ children }) {
       api
         .get('/auth/config')
         .then((res) => {
-          if (active) setGoogleClientId(res.data?.googleClientId || null);
+          if (!active) return;
+          setGoogleClientId(res.data?.googleClientId || null);
+          if (res.data?.limits) setUploadLimits(res.data.limits);
         })
         .catch(() => {});
 
@@ -129,6 +132,7 @@ export function AuthProvider({ children }) {
         user,
         accounts,
         googleClientId,
+        uploadLimits,
         loading,
         authModalOpen,
         setAuthModalOpen,

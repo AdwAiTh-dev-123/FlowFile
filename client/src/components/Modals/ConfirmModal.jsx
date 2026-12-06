@@ -13,8 +13,8 @@ const VARIANT_STYLES = {
     Icon: Lock,
   },
   primary: {
-    iconWrap: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-    button: 'bg-blue-600 hover:bg-blue-500',
+    iconWrap: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+    button: 'bg-emerald-600 hover:bg-emerald-500',
     Icon: Globe,
   },
 };
@@ -49,7 +49,7 @@ export default function ConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
       onClick={() => !loading && onCancel?.()}
     >
       <div
@@ -57,7 +57,7 @@ export default function ConfirmModal({
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-[#202c48] border border-slate-400/20 shadow-2xl overflow-hidden"
+        className="w-full max-w-md rounded-2xl bg-[#111115] border border-zinc-800 shadow-2xl overflow-hidden"
       >
         <div className="flex items-start justify-between gap-3 p-5 pb-4">
           <div className="flex items-start gap-3.5">
@@ -70,26 +70,26 @@ export default function ConfirmModal({
               <h3 id="confirm-modal-title" className="text-base font-semibold text-white">
                 {title}
               </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-300">{message}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{message}</p>
             </div>
           </div>
           <button
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="rounded-lg p-1 text-slate-400 hover:bg-white/5 hover:text-white disabled:opacity-50"
+            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-50"
             aria-label="Close confirmation"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-400/15 bg-[#1a243d] px-5 py-3.5">
+        <div className="flex items-center justify-end gap-2 border-t border-zinc-800 bg-zinc-950/70 px-5 py-3.5">
           <button
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="rounded-lg px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/5 disabled:opacity-50"
+            className="rounded-lg px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
           >
             {cancelLabel}
           </button>
