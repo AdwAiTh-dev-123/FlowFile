@@ -7,6 +7,8 @@ import User from '../models/User.js';
 import Folder from '../models/Folder.js';
 import Otp from '../models/Otp.js';
 import { optionalAuth, requireAuth, signToken } from '../middleware/auth.js';
+import { authLimiter, otpLimiter } from '../middleware/rateLimit.js';
+import { getUploadLimits } from '../middleware/upload.js';
 import { sendOtpEmail } from '../utils/mailer.js';
 
 const router = express.Router();
@@ -51,10 +53,11 @@ function formatUser(user, rootFolderShortId) {
 router.get('/config', (_req, res) => {
   res.json({
     googleClientId: process.env.GOOGLE_CLIENT_ID || null,
+    limits: getUploadLimits(),
   });
 });
 
-router.post('/guest', async (_req, res, next) => {
+router.post('/guest', authLimiter, async (_req, res, next) => {
   try {
     const { user, rootFolder } = await createGuestAccount();
     const token = signToken(user);
@@ -67,7 +70,7 @@ router.post('/guest', async (_req, res, next) => {
   }
 });
 
-router.post('/send-otp', async (req, res, next) => {
+router.post('/send-otp', otpLimiter, async (req, res, next) => {
   try {
     const { email, username } = req.body;
     const normalizedEmail = email?.trim().toLowerCase();
@@ -103,7 +106,7 @@ router.post('/send-otp', async (req, res, next) => {
   }
 });
 
-router.post('/register', optionalAuth, async (req, res, next) => {
+router.post('/register', authLimiter, optionalAuth, async (req, res, next) => {
   try {
     const { username, email, password, otp, upgradeGuest = true } = req.body;
     const normalizedEmail = email?.trim().toLowerCase();
@@ -190,7 +193,7 @@ router.post('/register', optionalAuth, async (req, res, next) => {
   }
 });
 
-router.post('/login', async (req, res, next) => {
+router.post('/login', authLimiter, async (req, res, next) => {
   try {
     const { email, password } = req.body;
     if (!email?.trim() || !password) {
@@ -217,7 +220,7 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
-router.post('/google', optionalAuth, async (req, res, next) => {
+router.post('/google', authLimiter, optionalAuth, async (req, res, next) => {
   try {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     if (!clientId) {

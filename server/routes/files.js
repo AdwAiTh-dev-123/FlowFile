@@ -7,8 +7,10 @@ import { nanoid } from 'nanoid';
 import File from '../models/File.js';
 import Folder from '../models/Folder.js';
 import { optionalAuth, requireAuth, signToken } from '../middleware/auth.js';
-import { uploadMiddleware, UPLOAD_DIR } from '../middleware/upload.js';
+import { createUploadMiddleware, getUploadLimits, UPLOAD_DIR } from '../middleware/upload.js';
+import { uploadLimiter } from '../middleware/rateLimit.js';
 import { deletePhysicalFile } from '../utils/cleanup.js';
+import { scanUploadedFile } from '../utils/scanner.js';
 import { createGuestAccount } from './auth.js';
 import {
   checkFileAccess,
@@ -38,15 +40,35 @@ async function authorizeFileRead(fileQuery, req) {
   return { ok: true, file, diskPath, isOwner: access.isOwner };
 }
 
+function handleUploadMiddleware(req, res, next) {
+  const { maxFilesPerUpload } = getUploadLimits();
+  createUploadMiddleware().array('files', maxFilesPerUpload)(req, res, next);
+}
+
 router.post(
   '/upload',
+  uploadLimiter,
   optionalAuth,
-  uploadMiddleware.array('files', 50),
+  handleUploadMiddleware,
   async (req, res, next) => {
+    const uploadedFiles = req.files || [];
     try {
-      const uploadedFiles = req.files || [];
       if (uploadedFiles.length === 0) {
         return res.status(400).json({ error: 'At least one file is required' });
+      }
+
+      // Scan every uploaded file for dangerous extensions, spoofed binary magic bytes, and malware signatures
+      for (const f of uploadedFiles) {
+        const diskPath = path.join(UPLOAD_DIR, path.basename(f.filename));
+        const scan = await scanUploadedFile({
+          diskPath,
+          originalName: f.originalname,
+          mimeType: f.mimetype,
+        });
+        if (!scan.safe) {
+          await Promise.all(uploadedFiles.map((item) => deletePhysicalFile(item.filename)));
+          return res.status(422).json({ error: `Upload rejected: ${scan.reason}` });
+        }
       }
 
       let activeUser = req.user;
@@ -124,6 +146,7 @@ router.post(
         guestSession,
       });
     } catch (err) {
+      await Promise.all(uploadedFiles.map((f) => deletePhysicalFile(f.filename)));
       next(err);
     }
   }
