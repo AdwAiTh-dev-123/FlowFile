@@ -3,6 +3,7 @@ import { X, Copy, Check, Globe, Lock, Clock, QrCode, ShieldOff } from 'lucide-re
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../../api/client.js';
 import { formatRelativeExpiry } from '../../utils/format.js';
+import ConfirmModal from './ConfirmModal.jsx';
 
 const EXPIRATION_PRESETS = [
   { value: 'never', label: 'Never' },
@@ -18,6 +19,7 @@ export default function ShareModal({ target, onClose, onUpdated }) {
   const isRootFolder = isFolder && Boolean(item.isRoot);
 
   const [isPublic, setIsPublic] = useState(Boolean(item.isPublic));
+  const [pendingVisibility, setPendingVisibility] = useState(null);
   const [password, setPassword] = useState('');
   const [expiration, setExpiration] = useState('');
   const [saving, setSaving] = useState(false);
@@ -114,11 +116,7 @@ export default function ShareModal({ target, onClose, onUpdated }) {
             <button
               type="button"
               disabled={saving}
-              onClick={() => {
-                const next = !isPublic;
-                setIsPublic(next);
-                handleSave({ isPublic: next });
-              }}
+              onClick={() => setPendingVisibility(!isPublic)}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold border transition-colors disabled:opacity-60 ${
                 isPublic
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
@@ -256,6 +254,29 @@ export default function ShareModal({ target, onClose, onUpdated }) {
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={pendingVisibility !== null}
+        title={
+          pendingVisibility
+            ? `Make ${isFolder ? 'Folder' : 'File'} Public?`
+            : `Make ${isFolder ? 'Folder' : 'File'} Private?`
+        }
+        message={
+          pendingVisibility
+            ? `Anyone with the share link or QR code will be able to access "${item.name}".`
+            : `Visitors with the share link will no longer be able to access "${item.name}".`
+        }
+        confirmLabel={pendingVisibility ? 'Make Public' : 'Make Private'}
+        variant={pendingVisibility ? 'primary' : 'warning'}
+        loading={saving}
+        onCancel={() => setPendingVisibility(null)}
+        onConfirm={async () => {
+          const next = pendingVisibility;
+          await handleSave({ isPublic: next });
+          setPendingVisibility(null);
+        }}
+      />
     </div>
   );
 }
