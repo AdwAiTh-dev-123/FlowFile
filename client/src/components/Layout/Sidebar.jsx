@@ -3,14 +3,11 @@ import { NavLink } from 'react-router-dom';
 import {
   Home,
   FolderOpen,
-  Code2,
-  HelpCircle,
   Plus,
   MoreVertical,
   LogOut,
   UserCheck,
   UserPlus,
-  ExternalLink,
   X,
 } from 'lucide-react';
 import BrandLogo from '../Common/BrandLogo.jsx';
@@ -24,8 +21,6 @@ export default function Sidebar({ isOpen, onClose, onOpenAuthModal }) {
   const navItems = [
     { to: '/', label: 'Home', icon: Home, end: true },
     { to: '/myfiles', label: 'File Manager', icon: FolderOpen },
-    { to: '/api-docs', label: 'API', icon: Code2 },
-    { to: '/faq', label: 'FAQ', icon: HelpCircle },
   ];
 
   const linkClass = ({ isActive }) =>
@@ -187,15 +182,8 @@ export default function Sidebar({ isOpen, onClose, onOpenAuthModal }) {
         </nav>
 
         {/* Sidebar footer */}
-        <div className="border-t border-slate-400/10 p-3">
-          <NavLink
-            to="/api-docs"
-            onClick={onClose}
-            className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-slate-400 hover:bg-white/5 hover:text-slate-200 transition-colors"
-          >
-            <span>FlowFile REST API</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </NavLink>
+        <div className="border-t border-slate-400/10 p-3 text-center text-[11px] text-slate-500">
+          FlowFile Cloud Storage
         </div>
       </aside>
     </>

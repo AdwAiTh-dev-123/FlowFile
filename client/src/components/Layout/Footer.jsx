@@ -10,12 +10,6 @@ export default function Footer() {
         <Link to="/myfiles" className="hover:text-slate-200 transition-colors">
           File Manager
         </Link>
-        <Link to="/api-docs" className="hover:text-slate-200 transition-colors">
-          API
-        </Link>
-        <Link to="/faq" className="hover:text-slate-200 transition-colors">
-          FAQ
-        </Link>
       </div>
       <p className="text-slate-500">FlowFile © {new Date().getFullYear()} · Cloud Storage Made Simple</p>
     </footer>

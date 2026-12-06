@@ -8,15 +8,7 @@ import {
   Copy,
   Check,
   ExternalLink,
-  Zap,
-  Shield,
-  Users,
-  Lock,
   QrCode,
-  Eye,
-  Archive,
-  Code2,
-  Gift,
   Clock,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -24,65 +16,6 @@ import BrandLogo from '../components/Common/BrandLogo.jsx';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatBytes } from '../utils/format.js';
-
-const FEATURES = [
-  {
-    icon: Gift,
-    color: 'bg-blue-500/15 text-blue-400',
-    title: 'Free & Instant',
-    highlight: '$0',
-    highlightSub: 'no account required',
-    desc: 'Upload and share files immediately with an automatic guest workspace. Register anytime to keep your files across devices.',
-  },
-  {
-    icon: Lock,
-    color: 'bg-amber-500/15 text-amber-400',
-    title: 'Password & Expiration',
-    desc: 'Protect any shared folder with a password and set automatic self-destruct timers from 1 hour up to 30 days.',
-  },
-  {
-    icon: QrCode,
-    color: 'bg-pink-500/15 text-pink-400',
-    title: 'Mobile QR Sharing',
-    desc: 'Every shared link generates a scannable QR code so anyone can open and download files straight from their phone.',
-  },
-  {
-    icon: Zap,
-    color: 'bg-indigo-500/15 text-indigo-400',
-    title: 'Instant Sharing',
-    desc: 'No registration or setup friction. Drag and drop from the homepage and get a ready-to-share /d/ link in seconds.',
-  },
-  {
-    icon: FolderOpen,
-    color: 'bg-sky-500/15 text-sky-400',
-    title: 'Powerful File Manager',
-    desc: 'Create nested folders, rename, move, search, sort, switch grid/list views, and manage link visibility.',
-  },
-  {
-    icon: Users,
-    color: 'bg-emerald-500/15 text-emerald-400',
-    title: 'Multiple Accounts',
-    desc: 'Attach multiple guest or registered accounts in the sidebar and switch between workspaces effortlessly.',
-  },
-  {
-    icon: Eye,
-    color: 'bg-teal-500/15 text-teal-400',
-    title: 'In-Browser Previews',
-    desc: 'Preview images, stream video and audio with seeking support, view PDFs, and inspect text or code files inline.',
-  },
-  {
-    icon: Archive,
-    color: 'bg-yellow-500/15 text-yellow-400',
-    title: 'One-Click ZIP Bundles',
-    desc: 'Recipients can download individual files or grab an entire shared folder packaged into a streamed ZIP archive.',
-  },
-  {
-    icon: Code2,
-    color: 'bg-violet-500/15 text-violet-400',
-    title: 'REST API & Automation',
-    desc: 'Clean REST endpoints for multipart uploads, folder management, and automated sharing workflows.',
-  },
-];
 
 const EXPIRATION_OPTIONS = [
   { value: 'never', label: 'Never expires' },
@@ -150,8 +83,8 @@ export default function HomePage() {
   };
 
   return (
-    <div className="space-y-16 pb-8">
-      {/* Hero Section */}
+    <div className="pb-8">
+      {/* Hero & Instant Upload Section */}
       <section className="flex flex-col items-center text-center pt-4">
         <div className="mb-5">
           <BrandLogo size="lg" />
@@ -164,8 +97,8 @@ export default function HomePage() {
           files instantly, organize them in folders, and share anywhere with a link or QR code.
         </p>
 
-        {/* Quick-access cards */}
-        <div className="mt-8 grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
+        {/* Quick-access card */}
+        <div className="mt-8 w-full max-w-md">
           <Link
             to="/myfiles"
             className="group flex items-center justify-between rounded-xl bg-[#202c48] border border-slate-400/15 p-4 text-left transition-all hover:border-blue-500/40 hover:bg-[#253354]"
@@ -180,24 +113,6 @@ export default function HomePage() {
               </div>
             </div>
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white transition-transform group-hover:translate-x-0.5">
-              <ArrowRight className="w-4 h-4" />
-            </div>
-          </Link>
-
-          <Link
-            to="/api-docs"
-            className="group flex items-center justify-between rounded-xl bg-[#202c48] border border-slate-400/15 p-4 text-left transition-all hover:border-slate-400/30 hover:bg-[#253354]"
-          >
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-500/15 text-slate-300">
-                <Shield className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-white">REST API & Docs</p>
-                <p className="text-xs text-slate-400">Automate uploads & share links</p>
-              </div>
-            </div>
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-slate-300 group-hover:bg-white/10">
               <ArrowRight className="w-4 h-4" />
             </div>
           </Link>
@@ -243,7 +158,7 @@ export default function HomePage() {
               type="button"
               disabled={uploading}
               onClick={() => inputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition-colors hover:bg-blue-500 disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition-colors hover:bg-blue-500 disabled:opacity-60"
             >
               <FilePlus className="w-4 h-4" />
               {uploading ? `Uploading ${progress}%...` : 'Select files'}
@@ -367,51 +282,6 @@ export default function HomePage() {
             )}
           </div>
         )}
-      </section>
-
-      {/* Feature Bento Grid */}
-      <section className="space-y-8">
-        <div className="text-center">
-          <p className="text-xs font-bold uppercase tracking-widest text-blue-400">
-            Why FlowFile
-          </p>
-          <h3 className="mt-2 text-2xl sm:text-3xl font-bold text-white">
-            Everything you need to store and share
-          </h3>
-          <p className="mt-2 text-sm text-slate-400">
-            Free for quick shares — with full control over folders, passwords, and expirations.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((feat) => {
-            const Icon = feat.icon;
-            return (
-              <div
-                key={feat.title}
-                className="rounded-2xl bg-[#202c48] border border-slate-400/15 p-5 transition-colors hover:border-slate-400/30"
-              >
-                <div className="flex items-center gap-3 mb-3">
-                  <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-lg ${feat.color}`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <h4 className="text-sm font-semibold text-white">{feat.title}</h4>
-                </div>
-                {feat.highlight && (
-                  <p className="mb-2 text-2xl font-extrabold text-blue-400">
-                    {feat.highlight}{' '}
-                    <span className="text-xs font-normal text-slate-400">
-                      {feat.highlightSub}
-                    </span>
-                  </p>
-                )}
-                <p className="text-xs leading-relaxed text-slate-400">{feat.desc}</p>
-              </div>
-            );
-          })}
-        </div>
       </section>
     </div>
   );
