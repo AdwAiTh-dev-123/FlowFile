@@ -15,7 +15,7 @@ const router = express.Router();
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function createGuestAccount() {
-  const randomDigits = Math.floor(100000000 + Math.random() * 900000000);
+  const randomDigits = crypto.randomInt(100000000, 1000000000);
   const user = new User({
     username: `Guest ${randomDigits}`,
     isGuest: true,

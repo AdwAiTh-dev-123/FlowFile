@@ -8,8 +8,14 @@ client/dist/
 
 # Environment & secrets
 .env
+.env.*
 server/.env
+server/.env.*
 client/.env
+client/.env.*
+!.env.example
+!server/.env.example
+!client/.env.example
 
 # Uploaded user files & local logs/db
 server/uploads/

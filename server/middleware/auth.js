@@ -1,8 +1,20 @@
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
+let ephemeralDevSecret = null;
+
 export function getJwtSecret() {
-  return process.env.JWT_SECRET || 'flowfile-dev-secret-change-in-production';
+  if (process.env.JWT_SECRET) {
+    return process.env.JWT_SECRET;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET environment variable must be set in production');
+  }
+  if (!ephemeralDevSecret) {
+    ephemeralDevSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return ephemeralDevSecret;
 }
 
 export function signToken(user) {

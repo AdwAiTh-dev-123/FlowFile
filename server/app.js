@@ -6,17 +6,49 @@ import fileRoutes from './routes/files.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 import { getUploadLimits } from './middleware/upload.js';
 
+function parseAllowedOrigins() {
+  return (process.env.CLIENT_URL || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
+function buildCorsOriginOption() {
+  const allowedOrigins = parseAllowedOrigins();
+  if (allowedOrigins.length === 0) {
+    return process.env.NODE_ENV === 'production' ? false : true;
+  }
+  return (origin, callback) => {
+    if (!origin) return callback(null, true);
+    const normalized = origin.replace(/\/+$/, '');
+    if (allowedOrigins.includes(normalized)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origin not allowed by CORS'));
+  };
+}
+
 export function createApp() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (!req.path.endsWith('/preview')) {
+      res.setHeader('X-Frame-Options', 'DENY');
+    }
+    next();
+  });
 
   app.use(
     cors({
-      origin: process.env.CLIENT_URL || true,
+      origin: buildCorsOriginOption(),
       credentials: true,
     })
   );
-  app.use(express.json());
+  app.use(express.json({ limit: '1mb' }));
 
   app.use('/api', apiLimiter);
 
@@ -42,7 +74,10 @@ export function createApp() {
         .status(413)
         .json({ error: `Too many files in one upload (max ${maxFilesPerUpload})` });
     }
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    const status = err.status || 500;
+    const isProd = process.env.NODE_ENV === 'production';
+    const message = status >= 500 && isProd ? 'Internal server error' : err.message || 'Internal server error';
+    res.status(status).json({ error: message });
   });
 
   return app;

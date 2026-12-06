@@ -8,6 +8,7 @@ import File from '../models/File.js';
 import Otp from '../models/Otp.js';
 import { deletePhysicalFile, purgeExpiredItems } from '../utils/cleanup.js';
 import { setMailerTransporter } from '../utils/mailer.js';
+import { setSupabaseClientForTest } from '../utils/storage.js';
 
 const TEST_MONGO_URI = process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017/flowfile_test';
 
@@ -363,6 +364,91 @@ describe('FlowFile API Integration Tests', () => {
     } finally {
       if (prevOtpMax === undefined) delete process.env.RATE_LIMIT_OTP_MAX;
       else process.env.RATE_LIMIT_OTP_MAX = prevOtpMax;
+    }
+  });
+
+  it('Emits security headers and handles invalid ObjectIds cleanly with 404', async () => {
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.headers.get('x-powered-by'), null);
+    assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(healthRes.headers.get('x-frame-options'), 'DENY');
+
+    const badIdRes = await fetch(`${baseUrl}/api/files/not-a-valid-id/preview`);
+    assert.equal(badIdRes.status, 404);
+  });
+
+  it('Supabase storage adapter handles upload, signed URL redirect, ZIP stream, and delete', async () => {
+    const bucketObjects = new Map();
+    const mockSupabase = {
+      storage: {
+        from: () => ({
+          upload: async (key, stream) => {
+            const chunks = [];
+            for await (const chunk of stream) {
+              chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            }
+            bucketObjects.set(key, Buffer.concat(chunks));
+            return { error: null };
+          },
+          createSignedUrl: async (key, _expiresIn, opts = {}) => {
+            if (!bucketObjects.has(key)) return { data: null, error: new Error('Not found') };
+            const dl = opts.download ? `&download=${encodeURIComponent(opts.download)}` : '';
+            return { data: { signedUrl: `https://mock.supabase.local/storage/v1/object/sign/${key}?token=abc${dl}` }, error: null };
+          },
+          download: async (key) => {
+            const buf = bucketObjects.get(key);
+            if (!buf) return { data: null, error: new Error('Not found') };
+            return { data: new Blob([buf]), error: null };
+          },
+          remove: async (keys) => {
+            for (const key of keys) bucketObjects.delete(key);
+            return { error: null };
+          },
+        }),
+      },
+    };
+
+    setSupabaseClientForTest(mockSupabase);
+    try {
+      const form = new FormData();
+      form.append('files', new Blob(['Cloud payload!'], { type: 'text/plain' }), 'cloud.txt');
+
+      const upRes = await fetch(`${baseUrl}/api/files/upload`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${guestToken}` },
+        body: form,
+      });
+      assert.equal(upRes.status, 201);
+      const upData = await upRes.json();
+      const cloudFile = upData.files[0];
+      assert.equal(bucketObjects.size, 1);
+
+      const previewRes = await fetch(`${baseUrl}/api/files/${cloudFile.id}/preview`, {
+        redirect: 'manual',
+      });
+      assert.equal(previewRes.status, 302);
+      assert.match(previewRes.headers.get('location'), /^https:\/\/mock\.supabase\.local\/storage\/v1\/object\/sign\//);
+
+      const dlRes = await fetch(`${baseUrl}/api/files/${cloudFile.id}/download`, {
+        redirect: 'manual',
+      });
+      assert.equal(dlRes.status, 302);
+      assert.match(dlRes.headers.get('location'), /download=cloud\.txt/);
+
+      const zipRes = await fetch(`${baseUrl}/api/folders/${upData.folder.shortId}/download`);
+      assert.equal(zipRes.status, 200);
+      const zipBuf = new Uint8Array(await zipRes.arrayBuffer());
+      assert.equal(zipBuf[0], 0x50);
+      assert.equal(zipBuf[1], 0x4b);
+
+      const delRes = await fetch(`${baseUrl}/api/files/${cloudFile.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${guestToken}` },
+      });
+      assert.equal(delRes.status, 200);
+      assert.equal(bucketObjects.size, 0);
+    } finally {
+      setSupabaseClientForTest(null);
     }
   });
 });
