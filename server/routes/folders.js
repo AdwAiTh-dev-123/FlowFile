@@ -1,14 +1,13 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import archiver from 'archiver';
+import mongoose from 'mongoose';
 import { nanoid } from 'nanoid';
 import Folder from '../models/Folder.js';
 import File from '../models/File.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
-import { UPLOAD_DIR } from '../middleware/upload.js';
 import { deleteFolderRecursive } from '../utils/cleanup.js';
+import { getStoredFileStream } from '../utils/storage.js';
 import {
   checkFolderAccess,
   resolveExpiration,
@@ -124,6 +123,9 @@ router.post('/', requireAuth, async (req, res, next) => {
 
 router.patch('/:id', requireAuth, async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'Folder not found' });
+    }
     const folder = await Folder.findOne({ _id: req.params.id, ownerId: req.user._id });
     if (!folder) {
       return res.status(404).json({ error: 'Folder not found' });
@@ -168,6 +170,9 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
 
 router.delete('/:id', requireAuth, async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'Folder not found' });
+    }
     const folder = await Folder.findOne({ _id: req.params.id, ownerId: req.user._id });
     if (!folder) {
       return res.status(404).json({ error: 'Folder not found' });
@@ -202,6 +207,7 @@ router.get('/:shortId/download', optionalAuth, async (req, res, next) => {
     }
 
     const safeZipName = `${folder.name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'flowfile-bundle'}.zip`;
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${safeZipName}"`);
 
@@ -211,14 +217,14 @@ router.get('/:shortId/download', optionalAuth, async (req, res, next) => {
 
     const usedNames = new Map();
     for (const file of files) {
-      const diskPath = path.join(UPLOAD_DIR, path.basename(file.storedName));
-      if (!fs.existsSync(diskPath)) continue;
+      const stream = await getStoredFileStream(file.storedName);
+      if (!stream) continue;
 
       const count = usedNames.get(file.originalName) || 0;
       usedNames.set(file.originalName, count + 1);
       const entryName = count === 0 ? file.originalName : `(${count}) ${file.originalName}`;
 
-      archive.file(diskPath, { name: entryName });
+      archive.append(stream, { name: entryName });
     }
 
     await File.updateMany({ _id: { $in: files.map((f) => f._id) } }, { $inc: { downloads: 1 } });

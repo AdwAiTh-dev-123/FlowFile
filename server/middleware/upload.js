@@ -1,12 +1,11 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { nanoid } from 'nanoid';
 import { BLOCKED_EXTENSIONS, BLOCKED_MIME_TYPES } from '../utils/scanner.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const UPLOAD_DIR = path.resolve(__dirname, '../uploads');
+export const TEMP_UPLOAD_DIR = path.join(os.tmpdir(), 'flowfile-uploads');
 
 export function getUploadLimits() {
   return {
@@ -15,18 +14,18 @@ export function getUploadLimits() {
   };
 }
 
-export function ensureUploadDir() {
-  if (!fs.existsSync(UPLOAD_DIR)) {
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+export function ensureTempUploadDir() {
+  if (!fs.existsSync(TEMP_UPLOAD_DIR)) {
+    fs.mkdirSync(TEMP_UPLOAD_DIR, { recursive: true });
   }
 }
 
-ensureUploadDir();
+ensureTempUploadDir();
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    ensureUploadDir();
-    cb(null, UPLOAD_DIR);
+    ensureTempUploadDir();
+    cb(null, TEMP_UPLOAD_DIR);
   },
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').slice(0, 20);

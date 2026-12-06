@@ -1,20 +1,10 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import cron from 'node-cron';
 import File from '../models/File.js';
 import Folder from '../models/Folder.js';
-import { UPLOAD_DIR } from '../middleware/upload.js';
+import { deleteStoredFile } from './storage.js';
 
 export async function deletePhysicalFile(storedName) {
-  if (!storedName) return;
-  const fullPath = path.join(UPLOAD_DIR, path.basename(storedName));
-  try {
-    await fs.unlink(fullPath);
-  } catch (err) {
-    if (err.code !== 'ENOENT') {
-      console.error(`Failed to delete file ${fullPath}:`, err.message);
-    }
-  }
+  await deleteStoredFile(storedName);
 }
 
 /**

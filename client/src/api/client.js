@@ -3,8 +3,10 @@ import axios from 'axios';
 export const TOKEN_KEY = 'flowfile_token';
 export const ACCOUNTS_KEY = 'flowfile_accounts';
 
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
 export const api = axios.create({
-  baseURL: '/api',
+  baseURL: `${API_ORIGIN}/api`,
 });
 
 api.interceptors.request.use((config) => {
@@ -21,7 +23,7 @@ export function buildFileUrl(fileId, mode = 'download', folderPassword = '') {
   if (token) params.set('token', token);
   if (folderPassword) params.set('password', folderPassword);
   const qs = params.toString();
-  return `/api/files/${fileId}/${mode}${qs ? `?${qs}` : ''}`;
+  return `${API_ORIGIN}/api/files/${fileId}/${mode}${qs ? `?${qs}` : ''}`;
 }
 
 export function buildFolderZipUrl(shortId, folderPassword = '') {
@@ -30,5 +32,5 @@ export function buildFolderZipUrl(shortId, folderPassword = '') {
   if (token) params.set('token', token);
   if (folderPassword) params.set('password', folderPassword);
   const qs = params.toString();
-  return `/api/folders/${shortId}/download${qs ? `?${qs}` : ''}`;
+  return `${API_ORIGIN}/api/folders/${shortId}/download${qs ? `?${qs}` : ''}`;
 }
