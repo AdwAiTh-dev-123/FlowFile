@@ -123,3 +123,72 @@ export async function sendOtpEmail({ to, otp, username }) {
     html: buildOtpEmailHtml({ otp, username }),
   });
 }
+
+function stripHeaderBreaks(value = '') {
+  return String(value).replace(/[\r\n]+/g, ' ').trim();
+}
+
+const SUPPORT_LABELS = {
+  bug: 'Bug Report',
+  feature: 'Feature Suggestion',
+  other: 'General Feedback',
+};
+
+export async function sendSupportEmail({ category = 'other', subject, message, replyToEmail, user }) {
+  const transporter = getTransporter();
+  const recipient = process.env.SUPPORT_EMAIL || process.env.SMTP_USER;
+
+  if (!recipient && !customTransporter) {
+    const err = new Error('Support recipient email (SUPPORT_EMAIL or SMTP_USER) is not configured');
+    err.status = 503;
+    throw err;
+  }
+
+  const label = SUPPORT_LABELS[category] || SUPPORT_LABELS.other;
+  const cleanSubject = stripHeaderBreaks(subject);
+  const cleanReplyTo = replyToEmail ? stripHeaderBreaks(replyToEmail) : undefined;
+  const from = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@flowfile.local';
+  const senderLabel = user
+    ? `${user.username} (${user.isGuest ? 'Guest' : user.email || 'Registered'})`
+    : 'Anonymous visitor';
+
+  const safeLabel = escapeHtml(label);
+  const safeSubject = escapeHtml(cleanSubject);
+  const safeMessage = escapeHtml(message).replaceAll('\n', '<br />');
+  const safeSender = escapeHtml(senderLabel);
+  const safeReplyTo = escapeHtml(cleanReplyTo || 'Not provided');
+
+  const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8" /><title>FlowFile Support</title></head>
+<body style="margin:0;padding:24px;background-color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e2e8f0;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background-color:#162036;border:1px solid #2b3a5c;border-radius:14px;overflow:hidden;">
+    <tr>
+      <td style="background-color:#202c48;padding:20px 24px;border-bottom:1px solid #2b3a5c;">
+        <span style="display:inline-block;padding:4px 10px;border-radius:6px;background-color:#065f46;color:#6ee7b7;font-size:12px;font-weight:700;">${safeLabel}</span>
+        <h2 style="margin:10px 0 0;font-size:18px;color:#ffffff;">${safeSubject}</h2>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:24px;font-size:14px;line-height:1.65;color:#cbd5e1;">
+        <p style="margin:0 0 16px;">${safeMessage}</p>
+        <hr style="border:none;border-top:1px solid #2b3a5c;margin:20px 0;" />
+        <p style="margin:0;font-size:12px;color:#94a3b8;">
+          <strong>Account:</strong> ${safeSender}<br />
+          <strong>Reply-To:</strong> ${safeReplyTo}
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  await transporter.sendMail({
+    from,
+    to: recipient || 'support@flowfile.local',
+    ...(cleanReplyTo ? { replyTo: cleanReplyTo } : {}),
+    subject: `[FlowFile ${label}] ${cleanSubject}`,
+    text: `Category: ${label}\nSubject: ${cleanSubject}\nAccount: ${senderLabel}\nReply-To: ${cleanReplyTo || 'Not provided'}\n\n${message}\n`,
+    html,
+  });
+}

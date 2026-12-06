@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar.jsx';
 import TopBar from './TopBar.jsx';
 import Footer from './Footer.jsx';
+import SupportModal from '../Modals/SupportModal.jsx';
 
 const ROUTE_TITLES = [
   { match: (p) => p === '/', title: 'Home' },
@@ -15,6 +16,8 @@ const ROUTE_TITLES = [
 export default function AppShell({ children, onOpenAuthModal }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [supportCategory, setSupportCategory] = useState('bug');
   const { pathname } = useLocation();
 
   const currentTitle =
@@ -28,8 +31,13 @@ export default function AppShell({ children, onOpenAuthModal }) {
     }
   };
 
+  const openSupportModal = (category = 'bug') => {
+    setSupportCategory(category);
+    setSupportModalOpen(true);
+  };
+
   return (
-    <div className="relative flex min-h-screen bg-[#09090b] text-zinc-100 overflow-x-hidden">
+    <div className="relative flex min-h-screen bg-[#09090b] text-zinc-100 overflow-x-clip">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_65%_50%_at_55%_-10%,rgba(16,185,129,0.12),transparent)]"
@@ -40,6 +48,7 @@ export default function AppShell({ children, onOpenAuthModal }) {
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           onOpenAuthModal={onOpenAuthModal}
+          onOpenSupportModal={openSupportModal}
         />
       )}
 
@@ -50,6 +59,13 @@ export default function AppShell({ children, onOpenAuthModal }) {
         </main>
         <Footer />
       </div>
+
+      {supportModalOpen && (
+        <SupportModal
+          initialCategory={supportCategory}
+          onClose={() => setSupportModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

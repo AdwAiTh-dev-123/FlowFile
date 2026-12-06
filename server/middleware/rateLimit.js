@@ -33,3 +33,9 @@ export const otpLimiter = buildLimiter({
   max: () => process.env.RATE_LIMIT_OTP_MAX || 5,
   message: 'Too many OTP requests. Please wait 15 minutes before requesting another code.',
 });
+
+export const supportLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: () => process.env.RATE_LIMIT_SUPPORT_MAX || 5,
+  message: 'Too many support messages sent. Please try again in 15 minutes.',
+});
