@@ -1,0 +1,125 @@
+import nodemailer from 'nodemailer';
+
+let customTransporter = null;
+
+export function setMailerTransporter(transporter) {
+  customTransporter = transporter;
+}
+
+function getTransporter() {
+  if (customTransporter) return customTransporter;
+
+  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const port = Number(process.env.SMTP_PORT || 465);
+  const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+
+  if (!user || !pass) {
+    const err = new Error('Email SMTP credentials (SMTP_USER, SMTP_PASS) are not configured in server/.env');
+    err.status = 503;
+    throw err;
+  }
+
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: { user, pass },
+  });
+}
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+export function buildOtpEmailHtml({ otp, username }) {
+  const safeName = escapeHtml(username || 'there');
+  const safeOtp = escapeHtml(otp);
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlowFile Verification Code</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#e2e8f0;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0f172a;padding:40px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#162036;border:1px solid #2b3a5c;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#202c48;padding:24px 32px;border-bottom:1px solid #2b3a5c;">
+              <table role="presentation" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="width:36px;height:28px;background-color:#fbbf24;border-radius:6px;text-align:center;vertical-align:middle;font-weight:800;color:#162036;font-size:15px;">
+                    FF
+                  </td>
+                  <td style="padding-left:12px;font-size:20px;font-weight:700;color:#ffffff;letter-spacing:-0.02em;">
+                    Flow<span style="color:#94a3b8;font-weight:600;">File</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px;">
+              <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#ffffff;">
+                Verify your email address
+              </h1>
+              <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#94a3b8;">
+                Hi <strong style="color:#e2e8f0;">${safeName}</strong>, use the verification code below to finish creating your FlowFile account.
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 24px;background-color:#202c48;border:1px solid #3b82f6;border-radius:12px;">
+                <tr>
+                  <td align="center" style="padding:22px 16px;">
+                    <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.12em;color:#60a5fa;margin-bottom:8px;">
+                      One-Time Passcode
+                    </div>
+                    <div style="font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:800;letter-spacing:0.28em;color:#ffffff;">
+                      ${safeOtp}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#94a3b8;">
+                This code expires in <strong style="color:#e2e8f0;">10 minutes</strong>.
+              </p>
+              <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">
+                If you didn&apos;t request this email, you can safely ignore it.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#131b2e;padding:18px 32px;border-top:1px solid #2b3a5c;text-align:center;font-size:12px;color:#64748b;">
+              FlowFile &middot; Cloud Storage Made Simple
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+export async function sendOtpEmail({ to, otp, username }) {
+  const transporter = getTransporter();
+  const from = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@flowfile.local';
+
+  await transporter.sendMail({
+    from,
+    to,
+    subject: `${otp} is your FlowFile verification code`,
+    text: `Hi ${username || 'there'},\n\nYour FlowFile verification code is: ${otp}\n\nThis code expires in 10 minutes.\n`,
+    html: buildOtpEmailHtml({ otp, username }),
+  });
+}

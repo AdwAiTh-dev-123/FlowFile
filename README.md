@@ -22,7 +22,7 @@ A full-stack **MERN (MongoDB, Express, React, Node.js)** file sharing platform w
    ```bash
    cp server/.env.example server/.env
    ```
-   Ensure MongoDB (`mongod`) is running locally on `mongodb://127.0.0.1:27017/flowfile` (or update `MONGO_URI` in `server/.env`).
+   Ensure MongoDB (`mongod`) is running locally on `mongodb://127.0.0.1:27017/flowfile` (or update `MONGO_URI` in `server/.env`). Set `SMTP_USER` / `SMTP_PASS` for registration OTP emails and `GOOGLE_CLIENT_ID` for Google Sign-In.
 
 3. **Run development servers** (API `:5000` + Web `:5173`):
    ```bash

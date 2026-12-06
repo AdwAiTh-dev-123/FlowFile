@@ -5,16 +5,31 @@ import { createApp } from '../app.js';
 import User from '../models/User.js';
 import Folder from '../models/Folder.js';
 import File from '../models/File.js';
+import Otp from '../models/Otp.js';
 import { deletePhysicalFile, purgeExpiredItems } from '../utils/cleanup.js';
+import { setMailerTransporter } from '../utils/mailer.js';
 
 const TEST_MONGO_URI = process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017/flowfile_test';
 
 let server;
 let baseUrl;
 
+let sentEmails = [];
+
 before(async () => {
   await mongoose.connect(TEST_MONGO_URI);
-  await Promise.all([User.deleteMany({}), Folder.deleteMany({}), File.deleteMany({})]);
+  await Promise.all([
+    User.deleteMany({}),
+    Folder.deleteMany({}),
+    File.deleteMany({}),
+    Otp.deleteMany({}),
+  ]);
+  setMailerTransporter({
+    sendMail: async (mail) => {
+      sentEmails.push(mail);
+      return { messageId: 'test-msg-id' };
+    },
+  });
   const app = createApp();
   await new Promise((resolve) => {
     server = app.listen(0, () => {
@@ -26,9 +41,15 @@ before(async () => {
 });
 
 after(async () => {
+  setMailerTransporter(null);
   const remainingFiles = await File.find({}).select('storedName');
   await Promise.all(remainingFiles.map((f) => deletePhysicalFile(f.storedName)));
-  await Promise.all([User.deleteMany({}), Folder.deleteMany({}), File.deleteMany({})]);
+  await Promise.all([
+    User.deleteMany({}),
+    Folder.deleteMany({}),
+    File.deleteMany({}),
+    Otp.deleteMany({}),
+  ]);
   await mongoose.disconnect();
   if (server) {
     await new Promise((resolve) => server.close(resolve));
@@ -176,7 +197,41 @@ describe('FlowFile API Integration Tests', () => {
     assert.equal(await dlRes.text(), 'Private root file');
   });
 
-  it('POST /api/auth/register upgrades guest account while keeping files', async () => {
+  it('POST /api/auth/send-otp sends formatted HTML OTP and /api/auth/register verifies OTP', async () => {
+    sentEmails = [];
+    const otpRes = await fetch(`${baseUrl}/api/auth/send-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'adwaith', email: 'adwaith@example.com' }),
+    });
+    assert.equal(otpRes.status, 200);
+    assert.equal(sentEmails.length, 1);
+
+    const mail = sentEmails[0];
+    assert.equal(mail.to, 'adwaith@example.com');
+    assert.ok(mail.html.includes('Verify your email address'));
+    assert.ok(mail.html.includes('adwaith'));
+    const otpMatch = mail.text.match(/\b(\d{6})\b/);
+    assert.ok(otpMatch, 'OTP code should be present in email text');
+    const code = otpMatch[1];
+
+    // Wrong OTP is rejected
+    const badRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${guestToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        username: 'adwaith',
+        email: 'adwaith@example.com',
+        password: 'password123',
+        otp: '000000',
+      }),
+    });
+    assert.equal(badRes.status, 400);
+
+    // Valid OTP upgrades guest account while preserving files
     const res = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: {
@@ -187,13 +242,31 @@ describe('FlowFile API Integration Tests', () => {
         username: 'adwaith',
         email: 'adwaith@example.com',
         password: 'password123',
+        otp: code,
       }),
     });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.user.isGuest, false);
+    assert.equal(data.user.emailVerified, true);
     assert.equal(data.user.rootFolderShortId, guestRootShortId);
     guestToken = data.token;
+  });
+
+  it('GET /api/auth/config exposes googleClientId and POST /api/auth/google checks configuration', async () => {
+    const cfgRes = await fetch(`${baseUrl}/api/auth/config`);
+    assert.equal(cfgRes.status, 200);
+    const cfg = await cfgRes.json();
+    assert.ok('googleClientId' in cfg);
+
+    if (!process.env.GOOGLE_CLIENT_ID) {
+      const gRes = await fetch(`${baseUrl}/api/auth/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential: 'fake-token' }),
+      });
+      assert.equal(gRes.status, 503);
+    }
   });
 
   it('Expired folders return 410 Gone and are purged by cleanup', async () => {

@@ -14,6 +14,7 @@ function loadSavedAccounts() {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [accounts, setAccounts] = useState(loadSavedAccounts);
+  const [googleClientId, setGoogleClientId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
@@ -37,6 +38,13 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true;
     async function init() {
+      api
+        .get('/auth/config')
+        .then((res) => {
+          if (active) setGoogleClientId(res.data?.googleClientId || null);
+        })
+        .catch(() => {});
+
       const token = localStorage.getItem(TOKEN_KEY);
       if (token) {
         try {
@@ -66,11 +74,17 @@ export function AuthProvider({ children }) {
     };
   }, [persistSession]);
 
-  const register = async ({ username, email, password, upgradeGuest = true }) => {
+  const sendOtp = async ({ email, username }) => {
+    const { data } = await api.post('/auth/send-otp', { email, username });
+    return data;
+  };
+
+  const register = async ({ username, email, password, otp, upgradeGuest = true }) => {
     const { data } = await api.post('/auth/register', {
       username,
       email,
       password,
+      otp,
       upgradeGuest,
     });
     persistSession(data.token, data.user);
@@ -79,6 +93,12 @@ export function AuthProvider({ children }) {
 
   const login = async ({ email, password }) => {
     const { data } = await api.post('/auth/login', { email, password });
+    persistSession(data.token, data.user);
+    return data.user;
+  };
+
+  const loginWithGoogle = async (credential, upgradeGuest = true) => {
+    const { data } = await api.post('/auth/google', { credential, upgradeGuest });
     persistSession(data.token, data.user);
     return data.user;
   };
@@ -108,12 +128,15 @@ export function AuthProvider({ children }) {
       value={{
         user,
         accounts,
+        googleClientId,
         loading,
         authModalOpen,
         setAuthModalOpen,
         persistSession,
+        sendOtp,
         register,
         login,
+        loginWithGoogle,
         switchAccount,
         createNewGuest,
         logoutCurrentAccount,
