@@ -3,6 +3,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth.js';
 import folderRoutes from './routes/folders.js';
 import fileRoutes from './routes/files.js';
+import supportRoutes from './routes/support.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 import { getUploadLimits } from './middleware/upload.js';
 
@@ -59,6 +60,7 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/folders', folderRoutes);
   app.use('/api/files', fileRoutes);
+  app.use('/api/support', supportRoutes);
 
   app.use((err, _req, res, _next) => {
     console.error('[API Error]', err);

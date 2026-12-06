@@ -456,4 +456,36 @@ describe('FlowFile API Integration Tests', () => {
       setSupabaseClientForTest(null);
     }
   });
+
+  it('POST /api/support validates input and emails bug/feature reports to SMTP recipient', async () => {
+    sentEmails = [];
+
+    const badRes = await fetch(`${baseUrl}/api/support`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category: 'bug', subject: 'Hi', message: 'too short' }),
+    });
+    assert.equal(badRes.status, 400);
+
+    const okRes = await fetch(`${baseUrl}/api/support`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${guestToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        category: 'feature',
+        email: 'reporter@example.com',
+        subject: 'Add dark mode toggle',
+        message: 'Would love a quick theme toggle in the top bar.',
+      }),
+    });
+    assert.equal(okRes.status, 200);
+    const data = await okRes.json();
+    assert.equal(data.sent, true);
+    assert.equal(sentEmails.length, 1);
+    assert.match(sentEmails[0].subject, /\[FlowFile Feature Suggestion\] Add dark mode toggle/);
+    assert.equal(sentEmails[0].replyTo, 'reporter@example.com');
+    assert.ok(sentEmails[0].html.includes('Feature Suggestion'));
+  });
 });

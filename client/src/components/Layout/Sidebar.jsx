@@ -9,13 +9,16 @@ import {
   UserCheck,
   UserPlus,
   HelpCircle,
+  LifeBuoy,
+  Bug,
+  Lightbulb,
   X,
 } from 'lucide-react';
 import BrandLogo from '../Common/BrandLogo.jsx';
 import Identicon from '../Common/Identicon.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 
-export default function Sidebar({ isOpen, onClose, onOpenAuthModal }) {
+export default function Sidebar({ isOpen, onClose, onOpenAuthModal, onOpenSupportModal }) {
   const { user, accounts, switchAccount, createNewGuest, logoutCurrentAccount } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -42,7 +45,7 @@ export default function Sidebar({ isOpen, onClose, onOpenAuthModal }) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-[#111115] border-r border-zinc-800 transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-[#111115] border-r border-zinc-800 transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -182,6 +185,43 @@ export default function Sidebar({ isOpen, onClose, onOpenAuthModal }) {
             );
           })}
         </nav>
+
+        {/* Support section */}
+        <div className="px-3 pb-3 pt-1">
+          <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-3 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+              <LifeBuoy className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Support &amp; Feedback</span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-zinc-400">
+              Found a bug or have an idea to improve FlowFile?
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSupportModal?.('bug');
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-[#111115] border border-zinc-800 px-2 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-emerald-500/40 hover:text-white transition-colors"
+              >
+                <Bug className="w-3 h-3 text-rose-400 shrink-0" />
+                <span>Report Bug</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSupportModal?.('feature');
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-[#111115] border border-zinc-800 px-2 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-emerald-500/40 hover:text-white transition-colors"
+              >
+                <Lightbulb className="w-3 h-3 text-amber-400 shrink-0" />
+                <span>Suggest</span>
+              </button>
+            </div>
+          </div>
+        </div>
 
         <div className="border-t border-zinc-800 p-3 text-center text-[11px] text-zinc-500">
           FlowFile Studio
