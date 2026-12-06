@@ -281,4 +281,88 @@ describe('FlowFile API Integration Tests', () => {
     const purged = await purgeExpiredItems();
     assert.equal(purged.purgedFolders, 1);
   });
+
+  it('Security scanner rejects .exe, disguised ELF binaries, and EICAR malware signatures', async () => {
+    // 1. Blocked executable extension
+    const exeForm = new FormData();
+    exeForm.append('files', new Blob(['dummy'], { type: 'application/octet-stream' }), 'malware.exe');
+    const exeRes = await fetch(`${baseUrl}/api/files/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${guestToken}` },
+      body: exeForm,
+    });
+    assert.equal(exeRes.status, 422);
+
+    // 2. ELF binary disguised as .png
+    const elfBytes = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01, 0x00]);
+    const elfForm = new FormData();
+    elfForm.append('files', new Blob([elfBytes], { type: 'image/png' }), 'disguised.png');
+    const elfRes = await fetch(`${baseUrl}/api/files/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${guestToken}` },
+      body: elfForm,
+    });
+    assert.equal(elfRes.status, 422);
+    const elfBody = await elfRes.json();
+    assert.match(elfBody.error, /ELF/i);
+
+    // 3. EICAR standard antivirus test signature inside a .txt file
+    const eicar = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
+    const eicarForm = new FormData();
+    eicarForm.append('files', new Blob([eicar], { type: 'text/plain' }), 'eicar.txt');
+    const eicarRes = await fetch(`${baseUrl}/api/files/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${guestToken}` },
+      body: eicarForm,
+    });
+    assert.equal(eicarRes.status, 422);
+    const eicarBody = await eicarRes.json();
+    assert.match(eicarBody.error, /EICAR/i);
+  });
+
+  it('Upload rejects files exceeding MAX_FILE_SIZE_MB with 413', async () => {
+    const prevLimit = process.env.MAX_FILE_SIZE_MB;
+    process.env.MAX_FILE_SIZE_MB = '0.001'; // ~1 KB
+    try {
+      const bigForm = new FormData();
+      bigForm.append('files', new Blob(['a'.repeat(5000)], { type: 'text/plain' }), 'big.txt');
+      const res = await fetch(`${baseUrl}/api/files/upload`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${guestToken}` },
+        body: bigForm,
+      });
+      assert.equal(res.status, 413);
+    } finally {
+      if (prevLimit === undefined) delete process.env.MAX_FILE_SIZE_MB;
+      else process.env.MAX_FILE_SIZE_MB = prevLimit;
+    }
+  });
+
+  it('Rate limiting emits standard RateLimit headers and blocks excessive OTP requests with 429', async () => {
+    const prevOtpMax = process.env.RATE_LIMIT_OTP_MAX;
+    process.env.RATE_LIMIT_OTP_MAX = '2';
+    try {
+      const healthRes = await fetch(`${baseUrl}/api/health`);
+      assert.ok(healthRes.headers.get('ratelimit') || healthRes.headers.get('ratelimit-policy'));
+
+      // 1st OTP request (already sent once earlier in suite, so up to 2 allowed)
+      const r1 = await fetch(`${baseUrl}/api/auth/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'adwaith@example.com' }),
+      });
+      // Either 409 (already exists) or 429 depending on prior count; send one more to guarantee 429
+      assert.ok([409, 429].includes(r1.status));
+
+      const r2 = await fetch(`${baseUrl}/api/auth/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'adwaith@example.com' }),
+      });
+      assert.equal(r2.status, 429);
+    } finally {
+      if (prevOtpMax === undefined) delete process.env.RATE_LIMIT_OTP_MAX;
+      else process.env.RATE_LIMIT_OTP_MAX = prevOtpMax;
+    }
+  });
 });
