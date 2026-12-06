@@ -11,6 +11,11 @@ import {
   QrCode,
   Clock,
   ShieldCheck,
+  Lock,
+  Eye,
+  Archive,
+  Users,
+  Sparkles,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api/client.js';
@@ -23,6 +28,57 @@ const EXPIRATION_OPTIONS = [
   { value: '24h', label: '24 hours' },
   { value: '7d', label: '7 days' },
   { value: '30d', label: '30 days' },
+];
+
+const WORKFLOW_STEPS = [
+  {
+    step: '01',
+    title: 'Drop & Scan',
+    desc: 'Drag files into the dropzone. Every upload is checked for unsafe executables and malware signatures automatically.',
+  },
+  {
+    step: '02',
+    title: 'Lock & Share',
+    desc: 'Get an instant shareable link and mobile QR code. Add a password or expiration timer whenever you need extra privacy.',
+  },
+  {
+    step: '03',
+    title: 'Preview & Download',
+    desc: 'Recipients can preview images, videos, audio, PDFs, or text in-browser, or download an entire folder as one ZIP.',
+  },
+];
+
+const HIGHLIGHTS = [
+  {
+    icon: QrCode,
+    title: 'Instant QR Handoff',
+    desc: 'Every shared file and folder includes a scannable QR code so you can send files straight to your phone.',
+  },
+  {
+    icon: Lock,
+    title: 'Password & Expiry Controls',
+    desc: 'Toggle public/private visibility with confirmation, lock links with passwords, and set 1h to 30d auto-expiry.',
+  },
+  {
+    icon: Eye,
+    title: 'In-Browser Media Previews',
+    desc: 'Stream video and audio with seeking support, view PDFs, inspect code or text files, and preview images inline.',
+  },
+  {
+    icon: Archive,
+    title: 'Streamed ZIP Bundles',
+    desc: 'Package multi-file uploads and folders into a single on-the-fly ZIP download with one click.',
+  },
+  {
+    icon: Users,
+    title: 'Guest & Multi-Account Sync',
+    desc: 'Start immediately as a guest, then verify your email via OTP or Google Sign-In without losing your files.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Executable & Malware Shield',
+    desc: 'Automatic file-size limits, binary magic-byte inspection, and rate limiting keep your workspace safe.',
+  },
 ];
 
 export default function HomePage() {
@@ -90,15 +146,13 @@ export default function HomePage() {
   };
 
   return (
-    <div className="py-4 sm:py-8">
+    <div className="space-y-16 py-4 sm:py-6">
+      {/* Split Hero + Studio Dropzone */}
       <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-        {/* Left Editorial Column */}
         <section className="lg:col-span-5 space-y-6 text-center lg:text-left">
           <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-3 py-1 text-xs font-medium text-emerald-300">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>
-              Up to {uploadLimits.maxFileSizeMb} MB/file · Malware &amp; MIME scanned
-            </span>
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Up to {uploadLimits.maxFileSizeMb} MB per file · Instant Links</span>
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.1]">
@@ -109,7 +163,7 @@ export default function HomePage() {
           </h1>
 
           <p className="text-sm sm:text-base text-zinc-400 leading-relaxed max-w-lg mx-auto lg:mx-0">
-            Fast, encrypted-link file sharing with instant QR codes, password-locked folders,
+            Fast, private file sharing with instant QR codes, password-locked folders and files,
             in-browser previews, and automatic expiration timers.
           </p>
 
@@ -125,7 +179,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Right Studio Dropzone Column */}
         <section className="lg:col-span-7 space-y-5">
           <div
             onDragOver={(e) => {
@@ -279,6 +332,68 @@ export default function HomePage() {
           )}
         </section>
       </div>
+
+      {/* 3-Step Workflow Strip */}
+      <section className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-zinc-800 pb-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+              How FlowFile Works
+            </p>
+            <h2 className="mt-1 text-2xl font-bold text-white">
+              From upload to mobile handoff in three steps
+            </h2>
+          </div>
+          <p className="text-xs text-zinc-400">No registration required to get started</p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {WORKFLOW_STEPS.map((item) => (
+            <div
+              key={item.step}
+              className="rounded-2xl bg-[#111115] border border-zinc-800 p-5 space-y-2.5"
+            >
+              <span className="inline-block rounded-lg bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 text-xs font-mono font-bold text-emerald-400">
+                {item.step}
+              </span>
+              <h3 className="text-base font-semibold text-white">{item.title}</h3>
+              <p className="text-xs leading-relaxed text-zinc-400">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Platform Highlights */}
+      <section className="space-y-5">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+            Built for Control
+          </p>
+          <h2 className="mt-1 text-2xl font-bold text-white">
+            Everything included out of the box
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {HIGHLIGHTS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-2xl bg-[#111115] border border-zinc-800 p-5 hover:border-zinc-700 transition-colors"
+              >
+                <div className="flex items-center gap-3 mb-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+                </div>
+                <p className="text-xs leading-relaxed text-zinc-400">{item.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
