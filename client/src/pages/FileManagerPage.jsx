@@ -60,26 +60,54 @@ export default function FileManagerPage() {
   const [moveDestination, setMoveDestination] = useState('');
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
 
-  const fetchFolder = useCallback(async () => {
-    if (!activeShortId) return;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await api.get(`/folders/${activeShortId}`);
-      setData(res.data);
-      setSelectedIds(new Set());
-    } catch (err) {
-      setError(err.response?.data?.error || 'Failed to load folder');
-    } finally {
-      setLoading(false);
-    }
-  }, [activeShortId]);
+  const fetchFolder = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!activeShortId) return;
+      if (!silent) setLoading(true);
+      setError('');
+      try {
+        const res = await api.get(`/folders/${activeShortId}`);
+        setData(res.data);
+        if (!silent) setSelectedIds(new Set());
+      } catch (err) {
+        setError(err.response?.data?.error || 'Failed to load folder');
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [activeShortId]
+  );
 
   useEffect(() => {
     if (!authLoading && activeShortId) {
       fetchFolder();
     }
   }, [authLoading, activeShortId, fetchFolder]);
+
+  /**
+   * Updates folder/file state in-place when edited via ShareModal so the modal never blinks or unmounts.
+   */
+  const handleShareUpdated = (type, updatedItem) => {
+    setShareTarget({ type, item: updatedItem });
+    setData((prev) => {
+      if (!prev) return prev;
+      if (type === 'folder') {
+        if (prev.folder.id === updatedItem.id) {
+          return { ...prev, folder: updatedItem };
+        }
+        return {
+          ...prev,
+          subfolders: prev.subfolders.map((sub) =>
+            sub.id === updatedItem.id ? updatedItem : sub
+          ),
+        };
+      }
+      return {
+        ...prev,
+        files: prev.files.map((f) => (f.id === updatedItem.id ? updatedItem : f)),
+      };
+    });
+  };
 
   const handleUpload = async (fileList) => {
     const files = Array.from(fileList || []);
@@ -96,7 +124,7 @@ export default function FileManagerPage() {
           if (evt.total) setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
         },
       });
-      await fetchFolder();
+      await fetchFolder({ silent: true });
     } catch (err) {
       setError(err.response?.data?.error || 'Upload failed');
     } finally {
@@ -115,7 +143,7 @@ export default function FileManagerPage() {
       });
       setNewFolderName('');
       setNewFolderOpen(false);
-      await fetchFolder();
+      await fetchFolder({ silent: true });
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to create folder');
     }
@@ -131,7 +159,7 @@ export default function FileManagerPage() {
         await api.patch(`/files/${renameTarget.item.id}`, { name: renameValue.trim() });
       }
       setRenameTarget(null);
-      await fetchFolder();
+      await fetchFolder({ silent: true });
     } catch (err) {
       setError(err.response?.data?.error || 'Rename failed');
     }
@@ -152,7 +180,7 @@ export default function FileManagerPage() {
       }
       setMoveTarget(null);
       setMoveDestination('');
-      await fetchFolder();
+      await fetchFolder({ silent: true });
     } catch (err) {
       setError(err.response?.data?.error || 'Move failed');
     }
@@ -165,7 +193,7 @@ export default function FileManagerPage() {
       } else {
         await api.delete(`/files/${id}`);
       }
-      await fetchFolder();
+      await fetchFolder({ silent: true });
     } catch (err) {
       setError(err.response?.data?.error || 'Delete failed');
     }
@@ -180,7 +208,8 @@ export default function FileManagerPage() {
         ...folderIds.map((id) => api.delete(`/folders/${id}`)),
         ...fileIds.map((id) => api.delete(`/files/${id}`)),
       ]);
-      await fetchFolder();
+      setSelectedIds(new Set());
+      await fetchFolder({ silent: true });
     } catch (err) {
       setError(err.response?.data?.error || 'Bulk delete failed');
     }
@@ -261,7 +290,6 @@ export default function FileManagerPage() {
 
   return (
     <div className="space-y-4">
-      {/* Hidden upload input */}
       <input
         ref={uploadInputRef}
         type="file"
@@ -270,7 +298,6 @@ export default function FileManagerPage() {
         onChange={(e) => handleUpload(e.target.files)}
       />
 
-      {/* Breadcrumbs */}
       {data?.breadcrumbs?.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
           {data.breadcrumbs.map((crumb, idx) => (
@@ -289,7 +316,7 @@ export default function FileManagerPage() {
         </div>
       )}
 
-      {/* Folder Header Card (matching Gofile /myfiles) */}
+      {/* Folder Header Card */}
       <div className="rounded-2xl bg-[#202c48] border border-slate-400/15 p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -304,7 +331,7 @@ export default function FileManagerPage() {
                     <Lock className="w-3 h-3" /> Protected
                   </span>
                 )}
-                {folder?.isPublic && !folder?.isRoot && (
+                {folder?.isPublic && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
                     <Globe className="w-3 h-3" /> Public
                   </span>
@@ -337,7 +364,7 @@ export default function FileManagerPage() {
             )}
             <button
               type="button"
-              onClick={() => setShareTarget(folder)}
+              onClick={() => setShareTarget({ type: 'folder', item: folder })}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#162036] border border-slate-400/20 px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-blue-400/40"
             >
               <Share2 className="w-3.5 h-3.5 text-blue-400" />
@@ -470,7 +497,7 @@ export default function FileManagerPage() {
 
           <button
             type="button"
-            onClick={fetchFolder}
+            onClick={() => fetchFolder({ silent: true })}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white"
             aria-label="Refresh folder"
           >
@@ -485,7 +512,7 @@ export default function FileManagerPage() {
         </div>
       )}
 
-      {/* Folder Content Area (drag-and-drop supported) */}
+      {/* Folder Content Area */}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -558,7 +585,14 @@ export default function FileManagerPage() {
                       <FolderIcon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-white">{sub.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-medium text-white">{sub.name}</p>
+                        {sub.isPublic && (
+                          <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                            Public
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-400">
                         Folder · {formatDate(sub.createdAt)}
                         {sub.hasPassword ? ' · Password protected' : ''}
@@ -570,7 +604,7 @@ export default function FileManagerPage() {
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setShareTarget(sub)}
+                    onClick={() => setShareTarget({ type: 'folder', item: sub })}
                     title="Share & QR Code"
                     className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-blue-400"
                   >
@@ -625,7 +659,19 @@ export default function FileManagerPage() {
                       <FileTypeIcon mimeType={file.mimeType} fileName={file.name} className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-white">{file.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-medium text-white">{file.name}</p>
+                        {file.isPublic && (
+                          <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                            Public
+                          </span>
+                        )}
+                        {file.hasPassword && (
+                          <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                            Protected
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-400">
                         {formatBytes(file.size)} · {file.downloads} download
                         {file.downloads === 1 ? '' : 's'} · {formatDate(file.createdAt)}
@@ -635,6 +681,14 @@ export default function FileManagerPage() {
                 </div>
 
                 <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setShareTarget({ type: 'file', item: file })}
+                    title="Share & QR Code"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-blue-400"
+                  >
+                    <Share2 className="w-4 h-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setPreviewTarget(file)}
@@ -697,13 +751,16 @@ export default function FileManagerPage() {
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-white">{sub.name}</p>
-                    <p className="text-[11px] text-slate-400">Folder</p>
+                    <p className="text-[11px] text-slate-400">
+                      {sub.isPublic ? 'Public Folder' : 'Private Folder'}
+                    </p>
                   </div>
                 </Link>
                 <div className="flex items-center justify-end gap-1 border-t border-slate-400/10 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShareTarget(sub)}
+                    onClick={() => setShareTarget({ type: 'folder', item: sub })}
+                    title="Share & QR Code"
                     className="rounded-lg p-1.5 text-slate-400 hover:text-blue-400"
                   >
                     <Share2 className="w-4 h-4" />
@@ -711,6 +768,7 @@ export default function FileManagerPage() {
                   <button
                     type="button"
                     onClick={() => handleDeleteItem('folder', sub.id)}
+                    title="Delete"
                     className="rounded-lg p-1.5 text-slate-400 hover:text-rose-400"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -734,19 +792,31 @@ export default function FileManagerPage() {
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-white">{file.name}</p>
-                    <p className="text-[11px] text-slate-400">{formatBytes(file.size)}</p>
+                    <p className="text-[11px] text-slate-400">
+                      {formatBytes(file.size)} · {file.isPublic ? 'Public' : 'Private'}
+                    </p>
                   </div>
                 </button>
                 <div className="flex items-center justify-end gap-1 border-t border-slate-400/10 pt-2">
                   <button
                     type="button"
+                    onClick={() => setShareTarget({ type: 'file', item: file })}
+                    title="Share & QR Code"
+                    className="rounded-lg p-1.5 text-slate-400 hover:text-blue-400"
+                  >
+                    <Share2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setPreviewTarget(file)}
+                    title="Preview"
                     className="rounded-lg p-1.5 text-slate-400 hover:text-white"
                   >
                     <Eye className="w-4 h-4" />
                   </button>
                   <a
                     href={buildFileUrl(file.id, 'download')}
+                    title="Download"
                     className="rounded-lg p-1.5 text-slate-400 hover:text-blue-400"
                   >
                     <Download className="w-4 h-4" />
@@ -754,6 +824,7 @@ export default function FileManagerPage() {
                   <button
                     type="button"
                     onClick={() => handleDeleteItem('file', file.id)}
+                    title="Delete"
                     className="rounded-lg p-1.5 text-slate-400 hover:text-rose-400"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -883,12 +954,12 @@ export default function FileManagerPage() {
         </div>
       )}
 
-      {/* Share Modal (with QR Code) */}
+      {/* Share Modal (Folders & Files, zero blink) */}
       {shareTarget && (
         <ShareModal
-          folder={shareTarget}
+          target={shareTarget}
           onClose={() => setShareTarget(null)}
-          onUpdated={() => fetchFolder()}
+          onUpdated={handleShareUpdated}
         />
       )}
 

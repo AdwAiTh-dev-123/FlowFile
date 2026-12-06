@@ -137,6 +137,45 @@ describe('FlowFile API Integration Tests', () => {
     assert.equal(buf[1], 0x4b);
   });
 
+  it('Individual files in private root can be made public and shared via /api/files/share/:shortId', async () => {
+    const form = new FormData();
+    form.append('files', new Blob(['Private root file'], { type: 'text/plain' }), 'solo.txt');
+    form.append('folderShortId', guestRootShortId);
+
+    const upRes = await fetch(`${baseUrl}/api/files/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${guestToken}` },
+      body: form,
+    });
+    assert.equal(upRes.status, 201);
+    const upData = await upRes.json();
+    const soloFile = upData.files[0];
+    assert.equal(soloFile.isPublic, false);
+
+    // Unauthenticated share access is initially forbidden
+    const deniedRes = await fetch(`${baseUrl}/api/files/share/${soloFile.shortId}`);
+    assert.equal(deniedRes.status, 403);
+
+    // Owner toggles file to public
+    const patchRes = await fetch(`${baseUrl}/api/files/${soloFile.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${guestToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ isPublic: true }),
+    });
+    assert.equal(patchRes.status, 200);
+    assert.equal((await patchRes.json()).file.isPublic, true);
+
+    // Public visitor can now inspect and download the file
+    const okRes = await fetch(`${baseUrl}/api/files/share/${soloFile.shortId}`);
+    assert.equal(okRes.status, 200);
+    const dlRes = await fetch(`${baseUrl}/api/files/${soloFile.id}/download`);
+    assert.equal(dlRes.status, 200);
+    assert.equal(await dlRes.text(), 'Private root file');
+  });
+
   it('POST /api/auth/register upgrades guest account while keeping files', async () => {
     const res = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',

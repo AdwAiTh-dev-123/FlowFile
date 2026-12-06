@@ -41,6 +41,14 @@ const fileSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    isPublic: {
+      type: Boolean,
+      default: false,
+    },
+    passwordHash: {
+      type: String,
+      default: null,
+    },
     expiresAt: {
       type: Date,
       default: null,

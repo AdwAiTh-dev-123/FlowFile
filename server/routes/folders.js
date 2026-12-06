@@ -136,7 +136,7 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       folder.name = name.trim();
     }
 
-    if (isPublic !== undefined && !folder.isRoot) {
+    if (isPublic !== undefined) {
       folder.isPublic = Boolean(isPublic);
     }
 

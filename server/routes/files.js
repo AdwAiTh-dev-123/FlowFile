@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import bcrypt from 'bcryptjs';
 import mime from 'mime-types';
 import { nanoid } from 'nanoid';
 import File from '../models/File.js';
@@ -10,7 +11,7 @@ import { uploadMiddleware, UPLOAD_DIR } from '../middleware/upload.js';
 import { deletePhysicalFile } from '../utils/cleanup.js';
 import { createGuestAccount } from './auth.js';
 import {
-  checkFolderAccess,
+  checkFileAccess,
   resolveExpiration,
   serializeFile,
   serializeFolder,
@@ -18,16 +19,15 @@ import {
 
 const router = express.Router();
 
-async function authorizeFileRead(fileId, req) {
-  const file = await File.findById(fileId);
+async function authorizeFileRead(fileQuery, req) {
+  const file =
+    typeof fileQuery === 'string'
+      ? await File.findById(fileQuery)
+      : await File.findOne(fileQuery);
   if (!file) return { ok: false, status: 404, error: 'File not found' };
 
-  if (file.expiresAt && file.expiresAt <= new Date()) {
-    return { ok: false, status: 410, error: 'This file has expired' };
-  }
-
   const folder = await Folder.findById(file.folderId);
-  const access = await checkFolderAccess(folder, req);
+  const access = await checkFileAccess(file, folder, req);
   if (!access.ok) return access;
 
   const diskPath = path.join(UPLOAD_DIR, path.basename(file.storedName));
@@ -35,7 +35,7 @@ async function authorizeFileRead(fileId, req) {
     return { ok: false, status: 404, error: 'File data missing from storage' };
   }
 
-  return { ok: true, file, diskPath };
+  return { ok: true, file, diskPath, isOwner: access.isOwner };
 }
 
 router.post(
@@ -82,7 +82,6 @@ router.post(
           return res.status(404).json({ error: 'Target folder not found' });
         }
       } else {
-        // Quick drop from Home creates a dedicated public share folder inside root
         const label = new Date().toLocaleDateString('en-US', {
           month: 'short',
           day: 'numeric',
@@ -114,6 +113,7 @@ router.post(
           size: f.size,
           folderId: targetFolder._id,
           ownerId: activeUser._id,
+          isPublic: Boolean(targetFolder.isPublic),
           expiresAt: fileExpiresAt,
         }))
       );
@@ -128,6 +128,26 @@ router.post(
     }
   }
 );
+
+router.get('/share/:shortId', optionalAuth, async (req, res, next) => {
+  try {
+    const file = await File.findOne({ shortId: req.params.shortId });
+    if (!file) return res.status(404).json({ error: 'File not found' });
+
+    const folder = await Folder.findById(file.folderId);
+    const access = await checkFileAccess(file, folder, req);
+    if (!access.ok) {
+      return res.status(access.status).json(access);
+    }
+
+    res.json({
+      file: serializeFile(file),
+      isOwner: access.isOwner,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/:id/preview', optionalAuth, async (req, res, next) => {
   try {
@@ -191,10 +211,32 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
     const file = await File.findOne({ _id: req.params.id, ownerId: req.user._id });
     if (!file) return res.status(404).json({ error: 'File not found' });
 
-    const { name, targetFolderShortId } = req.body;
+    const {
+      name,
+      targetFolderShortId,
+      isPublic,
+      password,
+      removePassword,
+      expiration,
+    } = req.body;
+
     if (name !== undefined) {
       if (!name.trim()) return res.status(400).json({ error: 'File name cannot be empty' });
       file.originalName = name.trim();
+    }
+
+    if (isPublic !== undefined) {
+      file.isPublic = Boolean(isPublic);
+    }
+
+    if (removePassword) {
+      file.passwordHash = null;
+    } else if (password) {
+      file.passwordHash = await bcrypt.hash(password, 10);
+    }
+
+    if (expiration !== undefined) {
+      file.expiresAt = resolveExpiration(expiration);
     }
 
     if (targetFolderShortId !== undefined) {
