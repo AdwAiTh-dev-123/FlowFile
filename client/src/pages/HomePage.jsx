@@ -398,27 +398,34 @@ export default function HomePage() {
       </section>
 
       {/* Featured FAQ Preview */}
-      <section className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-zinc-800 pb-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
-              Quick Answers
-            </p>
-            <h2 className="mt-1 text-2xl font-bold text-white">Frequently Asked Questions</h2>
-          </div>
+      <section className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start border-t border-zinc-800/80 pt-10">
+        <div className="lg:col-span-4 space-y-4">
+          <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+            Quick Answers
+          </p>
+          <h2 className="text-2xl sm:text-3xl font-bold text-white leading-tight">
+            Frequently Asked Questions
+          </h2>
+          <p className="text-sm text-zinc-400 leading-relaxed">
+            Learn how 7-day guest sessions, upload limits, password protection, and security
+            scanning work in FlowFile.
+          </p>
           <Link
             to="/faq"
-            className="group inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
+            className="group inline-flex items-center gap-2 rounded-xl bg-zinc-900 border border-zinc-800 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:border-emerald-500/40 hover:bg-zinc-800/80 transition-all"
           >
-            <span>View all FAQs</span>
-            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+            <span>Browse all FAQs</span>
+            <ArrowRight className="w-4 h-4 text-emerald-400 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>
 
-        <FaqAccordion
-          items={getFaqItems(uploadLimits).filter((item) => item.featured)}
-          defaultOpenId="guest-account-lifetime"
-        />
+        <div className="lg:col-span-8">
+          <FaqAccordion
+            items={getFaqItems(uploadLimits).filter((item) => item.featured)}
+            defaultOpenId="guest-account-lifetime"
+            showCategoryBadge={false}
+          />
+        </div>
       </section>
     </div>
   );
