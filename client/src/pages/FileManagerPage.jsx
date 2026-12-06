@@ -29,6 +29,7 @@ import { formatBytes, formatDate } from '../utils/format.js';
 import FileTypeIcon from '../components/Common/FileTypeIcon.jsx';
 import ShareModal from '../components/Modals/ShareModal.jsx';
 import PreviewModal from '../components/Modals/PreviewModal.jsx';
+import ConfirmModal from '../components/Modals/ConfirmModal.jsx';
 
 export default function FileManagerPage() {
   const { shortId: routeShortId } = useParams();
@@ -52,6 +53,8 @@ export default function FileManagerPage() {
   // Modals & popovers
   const [shareTarget, setShareTarget] = useState(null);
   const [previewTarget, setPreviewTarget] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [renameTarget, setRenameTarget] = useState(null);
@@ -186,32 +189,39 @@ export default function FileManagerPage() {
     }
   };
 
-  const handleDeleteItem = async (type, id) => {
+  const executeConfirmedDelete = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
     try {
-      if (type === 'folder') {
-        await api.delete(`/folders/${id}`);
-      } else {
-        await api.delete(`/files/${id}`);
+      if (confirmDelete.kind === 'single') {
+        const endpoint =
+          confirmDelete.type === 'folder'
+            ? `/folders/${confirmDelete.item.id}`
+            : `/files/${confirmDelete.item.id}`;
+        await api.delete(endpoint);
+        const shouldRedirect = Boolean(confirmDelete.redirectAfter);
+        setConfirmDelete(null);
+        if (shouldRedirect) {
+          navigate('/myfiles');
+          return;
+        }
+        await fetchFolder({ silent: true });
+      } else if (confirmDelete.kind === 'bulk' && data) {
+        const folderIds = data.subfolders.filter((f) => selectedIds.has(f.id)).map((f) => f.id);
+        const fileIds = data.files.filter((f) => selectedIds.has(f.id)).map((f) => f.id);
+        await Promise.all([
+          ...folderIds.map((id) => api.delete(`/folders/${id}`)),
+          ...fileIds.map((id) => api.delete(`/files/${id}`)),
+        ]);
+        setSelectedIds(new Set());
+        setConfirmDelete(null);
+        await fetchFolder({ silent: true });
       }
-      await fetchFolder({ silent: true });
     } catch (err) {
       setError(err.response?.data?.error || 'Delete failed');
-    }
-  };
-
-  const handleDeleteSelected = async () => {
-    if (selectedIds.size === 0 || !data) return;
-    try {
-      const folderIds = data.subfolders.filter((f) => selectedIds.has(f.id)).map((f) => f.id);
-      const fileIds = data.files.filter((f) => selectedIds.has(f.id)).map((f) => f.id);
-      await Promise.all([
-        ...folderIds.map((id) => api.delete(`/folders/${id}`)),
-        ...fileIds.map((id) => api.delete(`/files/${id}`)),
-      ]);
-      setSelectedIds(new Set());
-      await fetchFolder({ silent: true });
-    } catch (err) {
-      setError(err.response?.data?.error || 'Bulk delete failed');
+      setConfirmDelete(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -396,10 +406,14 @@ export default function FileManagerPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={async () => {
+                      onClick={() => {
                         setHeaderMenuOpen(false);
-                        await handleDeleteItem('folder', folder.id);
-                        navigate('/myfiles');
+                        setConfirmDelete({
+                          kind: 'single',
+                          type: 'folder',
+                          item: folder,
+                          redirectAfter: true,
+                        });
                       }}
                       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-rose-400 hover:bg-rose-500/10"
                     >
@@ -451,7 +465,7 @@ export default function FileManagerPage() {
           {selectedIds.size > 0 && (
             <button
               type="button"
-              onClick={handleDeleteSelected}
+              onClick={() => setConfirmDelete({ kind: 'bulk', count: selectedIds.size })}
               className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/15 border border-rose-500/30 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -623,7 +637,7 @@ export default function FileManagerPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteItem('folder', sub.id)}
+                    onClick={() => setConfirmDelete({ kind: 'single', type: 'folder', item: sub })}
                     title="Delete"
                     className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
                   >
@@ -728,7 +742,7 @@ export default function FileManagerPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteItem('file', file.id)}
+                    onClick={() => setConfirmDelete({ kind: 'single', type: 'file', item: file })}
                     title="Delete"
                     className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
                   >
@@ -767,7 +781,7 @@ export default function FileManagerPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteItem('folder', sub.id)}
+                    onClick={() => setConfirmDelete({ kind: 'single', type: 'folder', item: sub })}
                     title="Delete"
                     className="rounded-lg p-1.5 text-slate-400 hover:text-rose-400"
                   >
@@ -823,7 +837,7 @@ export default function FileManagerPage() {
                   </a>
                   <button
                     type="button"
-                    onClick={() => handleDeleteItem('file', file.id)}
+                    onClick={() => setConfirmDelete({ kind: 'single', type: 'file', item: file })}
                     title="Delete"
                     className="rounded-lg p-1.5 text-slate-400 hover:text-rose-400"
                   >
@@ -967,6 +981,28 @@ export default function FileManagerPage() {
       {previewTarget && (
         <PreviewModal file={previewTarget} onClose={() => setPreviewTarget(null)} />
       )}
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmModal
+        isOpen={Boolean(confirmDelete)}
+        title={
+          confirmDelete?.kind === 'bulk'
+            ? `Delete ${confirmDelete.count} selected item${confirmDelete.count === 1 ? '' : 's'}?`
+            : `Delete ${confirmDelete?.type === 'folder' ? 'Folder' : 'File'}?`
+        }
+        message={
+          confirmDelete?.kind === 'bulk'
+            ? 'All selected files and folders (including any files inside them) will be permanently deleted.'
+            : confirmDelete?.type === 'folder'
+            ? `"${confirmDelete?.item?.name}" and all files inside it will be permanently deleted.`
+            : `"${confirmDelete?.item?.name}" will be permanently deleted.`
+        }
+        confirmLabel="Delete"
+        variant="danger"
+        loading={deleting}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={executeConfirmedDelete}
+      />
     </div>
   );
 }
