@@ -33,13 +33,14 @@ function getSmtpTransporter() {
 }
 
 function parseFromField(fromValue) {
-  const match = String(fromValue || '').match(/^(.*?)\s*<([^>]+)>$/);
+  const cleaned = String(fromValue || '').trim().replace(/^["']|["']$/g, '').trim();
+  const match = cleaned.match(/^(.*?)\s*<([^>]+)>$/);
   if (match) {
     const name = match[1].replace(/^["']|["']$/g, '').trim();
     const email = match[2].trim();
     return name ? { name, email } : { email };
   }
-  return { email: String(fromValue || '').trim() };
+  return { email: cleaned };
 }
 
 async function sendViaBrevo({ from, to, replyTo, subject, text, html }) {
